@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: ratitools-remote
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
