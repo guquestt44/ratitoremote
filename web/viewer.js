@@ -37,7 +37,7 @@ function startHostSession() {
       $("shareScreen").textContent = screenStream
         ? "Parar compartilhamento"
         : "Compartilhar minha tela";
-      setHostStatus("Código temporário gerado. Compartilhe o código e a senha que você configurou em Meu computador.");
+      setHostStatus("Código de acesso pronto. Compartilhe seu código de acesso e a senha que você configurou em Meu computador.");
     } else if (message.type === "approval_request") {
       const accepted = Boolean(screenStream) && window.confirm("Outro computador deseja visualizar sua tela. Você autoriza esta conexão?");
       if (!screenStream) setHostStatus("Compartilhe sua tela antes de autorizar uma conexão.");
@@ -164,7 +164,7 @@ $("copyCredentials").addEventListener("click", async () => {
   if (!sessionCode) return;
   const password = $("computerPassword").value;
   if (!password) { setHostStatus("Para copiar os dados, informe novamente a senha no campo de configuração da seção Meu computador."); return; }
-  const credentials = `Código temporário: ${sessionCode}\nSenha de acesso ao computador: ${password}`;
+  const credentials = `Código de acesso: ${sessionCode}\nSenha de acesso ao computador: ${password}`;
   try {
     await navigator.clipboard.writeText(credentials);
     $("copyCredentials").textContent = "Copiado!";
@@ -175,7 +175,7 @@ $("copyCredentials").addEventListener("click", async () => {
 });
 
 $("code").addEventListener("input", event => {
-  event.target.value = event.target.value.replace(/\D/g, "").slice(0, 9);
+  event.target.value = event.target.value.toUpperCase().replace(/[^RT0-9]/g, "").slice(0, 10);
 });
 
 $("joinForm").addEventListener("submit", event => {
@@ -187,7 +187,7 @@ function connectToHost() {
   const code = $("code").value.trim();
   const password = $("password").value;
   if (!/^\d{9}$/.test(code) || !password || password.length > 128) {
-    setStatus("Informe o código temporário de 9 números e a senha definida pelo proprietário.");
+    setStatus("Informe o código de acesso (RT + 8 números) e a senha definida pelo proprietário.");
     return;
   }
   connectButton.disabled = true;

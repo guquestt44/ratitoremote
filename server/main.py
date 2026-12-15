@@ -239,7 +239,11 @@ async def websocket_endpoint(ws: WebSocket):
                 if not user.get("computer_password_hash"):
                     await ws.send_json({"type":"error", "message":"Configure e salve a senha de acesso ao computador na seção Meu computador antes de compartilhar a tela."})
                     continue
-                code = new_code()
+                code = str(user.get("access_code") or "").upper()
+                if not code:
+                    await ws.send_json({"type":"error", "message":"Sua conta ainda não possui código de acesso."})
+                    continue
+                rooms.pop(code, None)
                 rooms[code] = {
                     "password_hash": user["computer_password_hash"],
                     "host": ws, "viewer": None, "approved": False,
@@ -250,7 +254,10 @@ async def websocket_endpoint(ws: WebSocket):
                 await ws.send_json({"type": "session_created", "code": code})
 
             elif kind == "join_request":
-                requested_code = str(msg.get("code", "")).strip()
+                requested_code = str(msg.get("code", "")).strip().upper()
+                if len(requested_code) != 10 or not requested_code.startswith("RT") or not requested_code[2:].isdigit():
+                    await ws.send_json({"type":"error", "message":"Informe o código de acesso no formato RT seguido de 8 números."})
+                    continue
                 room = get_room(requested_code)
                 if not room or room["viewer"] is not None or room["approved"]:
                     await ws.send_json({"type": "error", "message": "Código inválido, expirado ou sessão ocupada."})

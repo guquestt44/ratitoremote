@@ -22,7 +22,8 @@ def test_access_is_explicitly_generated():
     html = Path("web/index.html").read_text(encoding="utf-8")
     js = Path("web/viewer.js").read_text(encoding="utf-8")
     assert 'id="shareScreen"' in html
-    assert 'id="accountCode"' in html
+    assert 'CÓDIGO DE ACESSO' in html
+    assert 'maxlength="10" placeholder="Ex.: RT76903233"' in html
     assert 'id="computerPasswordForm"' in html
     assert 'id="computerPassword"' in html
     assert 'name="password"' in html

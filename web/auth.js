@@ -8,7 +8,6 @@ const $auth = id => document.getElementById(id);
 function showLoggedIn(user){
   $auth("authForms").classList.add("hidden"); $auth("accountBar").classList.remove("hidden");
   $auth("welcomeUser").textContent=`Olá, ${user.name} · ${user.role === "admin" ? "Administrador" : "Usuário autorizado"}`;
-  $auth("accountCode").textContent=user.access_code || "não disponível";
   $auth("remoteApp").classList.remove("hidden");
   loadComputerPasswordState();
   if(user.role === "admin"){ $auth("adminPanel").classList.remove("hidden"); loadUsers(); }
@@ -28,12 +27,12 @@ $auth("registerForm").addEventListener("submit",async e=>{
  catch(err){msg.textContent=err.message;}
 });
 async function loadComputerPasswordState(){
- try { const data=await api("/api/me"); $auth("computerPasswordStatus").textContent=data.has_computer_password ? "Senha de acesso ao computador já configurada. Para alterá-la, informe a nova senha nos dois campos." : "Ainda não há senha configurada. Crie uma senha para permitir o acesso ao computador."; const share=$auth("shareScreen"); if(share) share.disabled=!data.has_computer_password; }
+ try { const data=await api("/api/me"); $auth("computerPasswordStatus").textContent=data.has_computer_password ? "Senha de acesso ao computador já configurada. Para alterá-la, informe a nova senha nos dois campos." : "Ainda não há senha configurada. Crie uma senha para permitir o acesso ao computador."; const share=$auth("shareScreen"); if(share) share.disabled=false; }
  catch { $auth("computerPasswordStatus").textContent="Não foi possível carregar a configuração da senha."; }
 }
 $auth("computerPasswordForm").addEventListener("submit",async e=>{
  e.preventDefault(); const password=$auth("computerPassword").value; const confirm_password=$auth("computerPasswordConfirm").value; const msg=$auth("computerPasswordStatus"); msg.textContent="Salvando senha do computador...";
- try { const result=await api("/api/computer/password",{method:"POST",body:JSON.stringify({password,confirm_password})}); msg.textContent=result.message; e.currentTarget.reset(); if(window.refreshComputerPasswordState) await window.refreshComputerPasswordState(); }
+ try { const result=await api("/api/computer/password",{method:"POST",body:JSON.stringify({password,confirm_password})}); msg.textContent=result.message; e.currentTarget.reset(); $auth("shareScreen").disabled=false; if(window.refreshComputerPasswordState) await window.refreshComputerPasswordState(); }
  catch(err){msg.textContent=err.message;}
 });
 window.refreshComputerPasswordState=loadComputerPasswordState;
@@ -42,7 +41,7 @@ async function loadUsers(){
  const box=$auth("usersTable");
  try{const users=await api("/api/admin/users");
  if(!users.length){box.textContent="Nenhum cadastro recebido ainda.";return;}
- box.innerHTML=`<table class="admin-table"><thead><tr><th>Usuário</th><th>Código exclusivo</th><th>Status</th><th>Ações</th></tr></thead><tbody>${users.map(u=>`<tr><td><b>${escapeHtml(u.name)}</b><br>${escapeHtml(u.email)}</td><td><b>${escapeHtml(u.access_code || "—")}</b></td><td>${statusLabel(u.status)}</td><td><div class="admin-actions">${u.role==="admin"?"Administrador":u.status==="approved"?`<button class="block" data-id="${u.id}" data-action="block">Desautorizar</button>`:`<button class="approve" data-id="${u.id}" data-action="approve">Autorizar</button>`}${u.role!=="admin"&&u.status!=="pending"?`<button data-id="${u.id}" data-action="revoke">Pendente</button>`:""}</div></td></tr>`).join("")}</tbody></table>`;
+ box.innerHTML=`<table class="admin-table"><thead><tr><th>Usuário</th><th>Código de acesso</th><th>Status</th><th>Ações</th></tr></thead><tbody>${users.map(u=>`<tr><td><b>${escapeHtml(u.name)}</b><br>${escapeHtml(u.email)}</td><td><b>${escapeHtml(u.access_code || "—")}</b></td><td>${statusLabel(u.status)}</td><td><div class="admin-actions">${u.role==="admin"?"Administrador":u.status==="approved"?`<button class="block" data-id="${u.id}" data-action="block">Desautorizar</button>`:`<button class="approve" data-id="${u.id}" data-action="approve">Autorizar</button>`}${u.role!=="admin"&&u.status!=="pending"?`<button data-id="${u.id}" data-action="revoke">Pendente</button>`:""}</div></td></tr>`).join("")}</tbody></table>`;
  box.querySelectorAll("button[data-action]").forEach(b=>b.addEventListener("click",async()=>{try{await api(`/api/admin/users/${b.dataset.id}/${b.dataset.action}`,{method:"POST"});loadUsers();}catch(e){alert(e.message);}}));
  }catch(e){box.textContent=e.message;}
 }
