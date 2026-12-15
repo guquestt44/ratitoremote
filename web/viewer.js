@@ -228,9 +228,20 @@ function connectToHost() {
 
 async function createViewerOffer() {
   viewerPc = new RTCPeerConnection(rtcConfig);
-  viewerPc.ontrack = event => {
-    video.srcObject = event.streams[0];
+  // A oferta precisa anunciar explicitamente que este navegador receberá vídeo.
+  // Sem transceiver recvonly, a oferta pode sair sem seção de mídia e o host
+  // não consegue devolver a transmissão, mesmo após a autorização.
+  viewerPc.addTransceiver("video", { direction: "recvonly" });
+  viewerPc.ontrack = async event => {
+    const stream = event.streams && event.streams[0]
+      ? event.streams[0]
+      : new MediaStream([event.track]);
+    video.srcObject = stream;
+    video.muted = true;
     viewerPanel.classList.remove("hidden");
+    try { await video.play(); } catch (_) {
+      setStatus("Vídeo recebido. Se a reprodução não iniciar, clique no vídeo para reproduzir.");
+    }
     setStatus("Conectado. Você está visualizando a tela remotamente.");
   };
   viewerPc.onicecandidate = event => {
@@ -239,14 +250,27 @@ async function createViewerOffer() {
     }
   };
   viewerPc.onconnectionstatechange = () => {
-    if (["failed", "disconnected"].includes(viewerPc?.connectionState)) {
-      setStatus("A conexão foi interrompida.");
+    const state = viewerPc?.connectionState;
+    if (state === "connecting") setStatus("Negociando vídeo entre os computadores...");
+    if (state === "connected") setStatus("Conexão estabelecida. Aguardando imagem da tela...");
+    if (state === "failed") {
+      setStatus("Não foi possível estabelecer a rota de vídeo. A rede pode exigir um servidor TURN; tente novamente em outra rede.");
       resetViewer();
     }
+    if (state === "disconnected") {
+      setStatus("A conexão de vídeo foi perdida. Verifique a rede dos dois computadores.");
+    }
   };
-  const offer = await viewerPc.createOffer();
-  await viewerPc.setLocalDescription(offer);
-  viewerWs.send(JSON.stringify({ type: "offer", description: viewerPc.localDescription }));
+  try {
+    const offer = await viewerPc.createOffer();
+    await viewerPc.setLocalDescription(offer);
+    if (viewerWs?.readyState !== WebSocket.OPEN) throw new Error("Sinalização encerrada");
+    viewerWs.send(JSON.stringify({ type: "offer", description: viewerPc.localDescription }));
+    setStatus("Oferta de vídeo enviada. Aguardando resposta do computador de destino...");
+  } catch (error) {
+    setStatus("Falha ao iniciar a negociação de vídeo: " + error.message);
+    resetViewer();
+  }
 }
 
 function resetViewer() {

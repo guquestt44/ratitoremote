@@ -26,3 +26,10 @@ def test_access_is_explicitly_generated():
     assert '$("shareScreen").addEventListener("click"' in js
     assert 'addEventListener("click"' in js
     assert 'type: "host_register"' in js
+
+
+def test_viewer_negotiates_incoming_video():
+    js = Path("web/viewer.js").read_text(encoding="utf-8")
+    assert 'addTransceiver("video", { direction: "recvonly" })' in js
+    assert "setRemoteDescription" in js
+    assert "ontrack" in js
