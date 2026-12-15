@@ -1,8 +1,232 @@
-const statusEl=document.getElementById('status'),video=document.getElementById('remoteVideo'),viewer=document.getElementById('viewer');let ws,pc,dc;
-const setStatus=t=>statusEl.textContent=t;
-function wsUrl(){return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws'}
-async function connect(){const code=document.getElementById('code').value.replace(/\D/g,'');const password=document.getElementById('password').value;if(code.length!==9||!password){setStatus('Informe um código de 9 dígitos e a senha.');return}document.getElementById('connect').disabled=true;setStatus('Solicitando autorização no computador remoto...');ws=new WebSocket(wsUrl());ws.onopen=()=>ws.send(JSON.stringify({type:'join_request',code,password}));ws.onmessage=async ev=>{const m=JSON.parse(ev.data);if(m.type==='error'){setStatus(m.message);reset();}if(m.type==='waiting_approval')setStatus('Aguardando a pessoa aceitar a conexão...');if(m.type==='approval_result'&&!m.approved){setStatus('A conexão foi recusada.');reset()}if(m.type==='approval_result'&&m.approved){setStatus('Autorizado. Estabelecendo conexão segura...');await startPeer()}if(m.type==='answer'&&pc)await pc.setRemoteDescription(m.description);if(m.type==='ice'&&pc&&m.candidate)try{await pc.addIceCandidate(m.candidate)}catch(e){}if(m.type==='session_closed'){setStatus('A outra pessoa encerrou a sessão.');reset()}};ws.onerror=()=>{setStatus('Não foi possível conectar ao servidor.');reset()};ws.onclose=()=>{if(pc)reset()}}
-async function startPeer(){pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});dc=pc.createDataChannel('remote-control');pc.ontrack=e=>{video.srcObject=e.streams[0];viewer.classList.remove('hidden');setStatus('Conectado. Controle remoto disponível.')};pc.onicecandidate=e=>{if(e.candidate&&ws?.readyState===1)ws.send(JSON.stringify({type:'ice',candidate:e.candidate}))};pc.ondatachannel=e=>{dc=e.channel};const offer=await pc.createOffer();await pc.setLocalDescription(offer);ws.send(JSON.stringify({type:'offer',description:pc.localDescription}))}
-function reset(){try{pc?.close();ws?.close()}catch(e){}pc=null;ws=null;dc=null;video.srcObject=null;viewer.classList.add('hidden');document.getElementById('connect').disabled=false}
-document.getElementById('connect').onclick=connect;document.getElementById('disconnect').onclick=()=>{ws?.send(JSON.stringify({type:'close_session'}));reset();setStatus('Sessão encerrada.')};document.getElementById('fullscreen').onclick=()=>video.requestFullscreen?.();
-video.addEventListener('mousemove',e=>{if(!dc||dc.readyState!=='open')return;const r=video.getBoundingClientRect();dc.send(JSON.stringify({type:'mouse_move',x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height}))});video.addEventListener('click',e=>{if(!dc||dc.readyState!=='open')return;const r=video.getBoundingClientRect();dc.send(JSON.stringify({type:'mouse_click',x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height,button:'left'}))});video.tabIndex=0;video.addEventListener('click',()=>video.focus());document.addEventListener('keydown',e=>{if(!dc||dc.readyState!=='open'||document.activeElement!==video)return;e.preventDefault();dc.send(JSON.stringify({type:'key',key:e.key}))});
+const $ = (id) => document.getElementById(id);
+const hostStatus = $("hostStatus");
+const statusEl = $("status");
+const video = $("remoteVideo");
+const viewerPanel = $("viewer");
+const connectButton = $("connect");
+let hostWs = null, viewerWs = null, hostPc = null, viewerPc = null;
+let screenStream = null, sessionCode = null, sessionPassword = null;
+let pendingHostIce = [], pendingViewerIce = [];
+
+const setHostStatus = (message) => hostStatus.textContent = message;
+const setStatus = (message) => statusEl.textContent = message;
+const wsUrl = () => `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws`;
+const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+
+function startHostSession() {
+  hostWs = new WebSocket(wsUrl());
+  hostWs.onopen = () => hostWs.send(JSON.stringify({ type: "host_register" }));
+  hostWs.onmessage = async (event) => {
+    const message = JSON.parse(event.data);
+    if (message.type === "session_created") {
+      sessionCode = message.code;
+      sessionPassword = message.password;
+      $("myCode").textContent = sessionCode.replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3");
+      $("myPassword").textContent = sessionPassword;
+      $("shareScreen").disabled = false;
+      $("copyCredentials").disabled = false;
+      setHostStatus("Aguardando conexão de outro computador.");
+    } else if (message.type === "approval_request") {
+      const accepted = Boolean(screenStream) && window.confirm("Outro computador deseja visualizar sua tela. Você autoriza esta conexão?");
+      if (!screenStream) setHostStatus("Compartilhe sua tela antes de autorizar uma conexão.");
+      hostWs.send(JSON.stringify({ type: "approval", approved: accepted }));
+      if (accepted) {
+        setHostStatus("Conexão autorizada. Preparando compartilhamento da tela...");
+      } else {
+        setHostStatus("Solicitação recusada. Aguardando outra conexão.");
+      }
+    } else if (message.type === "offer") {
+      await answerViewerOffer(message.description);
+    } else if (message.type === "ice" && message.candidate) {
+      try {
+        if (hostPc?.remoteDescription) await hostPc.addIceCandidate(message.candidate);
+        else pendingHostIce.push(message.candidate);
+      } catch (_) {}
+    } else if (message.type === "session_closed") {
+      stopHostPeer();
+      setHostStatus("A conexão foi encerrada. Seu código atual não está mais ativo.");
+      $("shareScreen").disabled = true;
+    }
+  };
+  hostWs.onerror = () => setHostStatus("Não foi possível conectar ao servidor. Atualize a página para tentar novamente.");
+  hostWs.onclose = () => {
+    if (sessionCode) setHostStatus("Conexão com o servidor encerrada. Atualize a página para gerar novos dados.");
+    $("shareScreen").disabled = true;
+  };
+}
+
+async function answerViewerOffer(description) {
+  if (!screenStream) {
+    setHostStatus("A tela não está sendo compartilhada. Inicie o compartilhamento antes de aceitar uma conexão.");
+    hostWs.send(JSON.stringify({ type: "approval", approved: false }));
+    return;
+  }
+  stopHostPeer();
+  hostPc = new RTCPeerConnection(rtcConfig);
+  screenStream.getTracks().forEach(track => hostPc.addTrack(track, screenStream));
+  hostPc.onicecandidate = event => {
+    if (event.candidate && hostWs?.readyState === WebSocket.OPEN) {
+      hostWs.send(JSON.stringify({ type: "ice", candidate: event.candidate }));
+    }
+  };
+  await hostPc.setRemoteDescription(description);
+  for (const candidate of pendingHostIce) {
+    try { await hostPc.addIceCandidate(candidate); } catch (_) {}
+  }
+  pendingHostIce = [];
+  const answer = await hostPc.createAnswer();
+  await hostPc.setLocalDescription(answer);
+  hostWs.send(JSON.stringify({ type: "answer", description: hostPc.localDescription }));
+  hostPc.onconnectionstatechange = () => {
+    if (hostPc?.connectionState === "connected") setHostStatus("Sua tela está sendo visualizada. Você pode parar quando quiser.");
+    if (["failed", "disconnected", "closed"].includes(hostPc?.connectionState)) setHostStatus("A visualização foi interrompida.");
+  };
+}
+
+async function startScreenShare() {
+  if (!navigator.mediaDevices?.getDisplayMedia) {
+    setHostStatus("Este navegador não oferece compartilhamento de tela. Use uma versão atual do Chrome ou Edge em HTTPS.");
+    return;
+  }
+  try {
+    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    $("shareScreen").textContent = "Parar compartilhamento";
+    $("shareScreen").classList.add("stop-share");
+    setHostStatus("Tela compartilhada. Aguardando conexão de outro computador.");
+    screenStream.getVideoTracks()[0].addEventListener("ended", () => {
+      stopScreenShare();
+      setHostStatus("Compartilhamento de tela encerrado.");
+    });
+  } catch (error) {
+    if (error.name !== "NotAllowedError") setHostStatus("Não foi possível iniciar o compartilhamento da tela.");
+    else setHostStatus("Compartilhamento cancelado. Seus dados de acesso continuam disponíveis.");
+  }
+}
+
+function stopHostPeer() {
+  if (hostPc) { hostPc.close(); hostPc = null; }
+  pendingHostIce = [];
+}
+function stopScreenShare() {
+  stopHostPeer();
+  screenStream?.getTracks().forEach(track => track.stop());
+  screenStream = null;
+  $("shareScreen").textContent = "Compartilhar minha tela";
+  $("shareScreen").classList.remove("stop-share");
+}
+$("shareScreen").addEventListener("click", () => {
+  if (screenStream) {
+    stopScreenShare();
+    setHostStatus("Compartilhamento interrompido. Seus dados continuam ativos.");
+  } else {
+    startScreenShare();
+  }
+});
+
+$("copyCredentials").addEventListener("click", async () => {
+  if (!sessionCode || !sessionPassword) return;
+  const credentials = `Código de acesso: ${sessionCode}\nSenha temporária: ${sessionPassword}`;
+  try {
+    await navigator.clipboard.writeText(credentials);
+    $("copyCredentials").textContent = "Copiado!";
+    setTimeout(() => $("copyCredentials").textContent = "Copiar", 1800);
+  } catch (_) {
+    setHostStatus("Não foi possível copiar automaticamente. Selecione os dados para copiá-los.");
+  }
+});
+
+$("code").addEventListener("input", event => {
+  event.target.value = event.target.value.replace(/\D/g, "").slice(0, 9);
+});
+
+$("joinForm").addEventListener("submit", event => {
+  event.preventDefault();
+  connectToHost();
+});
+
+function connectToHost() {
+  const code = $("code").value.trim();
+  const password = $("password").value.trim().toUpperCase();
+  if (!/^\d{9}$/.test(code) || !/^[A-Z0-9]{8}$/.test(password)) {
+    setStatus("Informe o código de 9 números e a senha temporária de 8 caracteres.");
+    return;
+  }
+  connectButton.disabled = true;
+  setStatus("Solicitando autorização no computador de destino...");
+  viewerWs = new WebSocket(wsUrl());
+  viewerWs.onopen = () => viewerWs.send(JSON.stringify({ type: "join_request", code, password }));
+  viewerWs.onmessage = async event => {
+    const message = JSON.parse(event.data);
+    if (message.type === "error") {
+      setStatus(message.message);
+      resetViewer();
+    } else if (message.type === "waiting_approval") {
+      setStatus("Solicitação enviada. Aguardando autorização no outro computador...");
+    } else if (message.type === "approval_result" && !message.approved) {
+      setStatus("A conexão foi recusada no computador de destino.");
+      resetViewer();
+    } else if (message.type === "approval_result" && message.approved) {
+      setStatus("Autorizado. Estabelecendo conexão para visualizar a tela...");
+      await createViewerOffer();
+    } else if (message.type === "answer" && viewerPc) {
+      await viewerPc.setRemoteDescription(message.description);
+      for (const candidate of pendingViewerIce) {
+        try { await viewerPc.addIceCandidate(candidate); } catch (_) {}
+      }
+      pendingViewerIce = [];
+    } else if (message.type === "ice" && message.candidate && viewerPc) {
+      try {
+        if (viewerPc.remoteDescription) await viewerPc.addIceCandidate(message.candidate);
+        else pendingViewerIce.push(message.candidate);
+      } catch (_) {}
+    } else if (message.type === "session_closed") {
+      setStatus("O computador de destino encerrou a sessão.");
+      resetViewer();
+    }
+  };
+  viewerWs.onerror = () => { setStatus("Não foi possível conectar ao servidor."); resetViewer(); };
+  viewerWs.onclose = () => {
+    if (viewerPc) resetViewer();
+  };
+}
+
+async function createViewerOffer() {
+  viewerPc = new RTCPeerConnection(rtcConfig);
+  viewerPc.ontrack = event => {
+    video.srcObject = event.streams[0];
+    viewerPanel.classList.remove("hidden");
+    setStatus("Conectado. Você está visualizando a tela remotamente.");
+  };
+  viewerPc.onicecandidate = event => {
+    if (event.candidate && viewerWs?.readyState === WebSocket.OPEN) {
+      viewerWs.send(JSON.stringify({ type: "ice", candidate: event.candidate }));
+    }
+  };
+  viewerPc.onconnectionstatechange = () => {
+    if (["failed", "disconnected"].includes(viewerPc?.connectionState)) {
+      setStatus("A conexão foi interrompida.");
+      resetViewer();
+    }
+  };
+  const offer = await viewerPc.createOffer();
+  await viewerPc.setLocalDescription(offer);
+  viewerWs.send(JSON.stringify({ type: "offer", description: viewerPc.localDescription }));
+}
+
+function resetViewer() {
+  if (viewerPc) { viewerPc.close(); viewerPc = null; }
+  pendingViewerIce = [];
+  if (viewerWs) { const socket = viewerWs; viewerWs = null; if (socket.readyState === WebSocket.OPEN) socket.close(); }
+  video.srcObject = null;
+  viewerPanel.classList.add("hidden");
+  connectButton.disabled = false;
+}
+$("disconnect").addEventListener("click", () => {
+  viewerWs?.send(JSON.stringify({ type: "close_session" }));
+  resetViewer();
+  setStatus("Você se desconectou.");
+});
+$("fullscreen").addEventListener("click", () => video.requestFullscreen?.());
+
+// No mouse, keyboard, clipboard, or remote-control data channel is created.
+startHostSession();

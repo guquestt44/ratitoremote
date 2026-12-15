@@ -1,8 +1,75 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ratitools Remote</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><header><div class="brand"><span class="mark">R</span><span>ratitools <b>remote</b></span></div><span class="secure">● Conexão com autorização</span></header>
-<main><section class="hero"><div class="eyebrow">SUPORTE REMOTO SIMPLES E SEGURO</div><h1>Seu suporte, <span>à distância.</span></h1><p>Compartilhe sua tela ou conecte-se a outro computador usando um código e uma senha temporários.</p></section>
-<section class="cards"><article class="card"><div class="icon">▣</div><h2>Compartilhar meu computador</h2><p>Abra o aplicativo Ratitools Remote Agent no computador que será compartilhado. Ele gerará um código e uma senha.</p><div class="notice">A conexão só começa depois da aprovação local no computador compartilhado.</div><a class="button secondary" href="https://github.com/SEU-USUARIO/ratitools-remote/releases" target="_blank" rel="noopener">Baixar aplicativo Windows</a><small>O agente precisa estar aberto durante a sessão.</small></article>
-<article class="card"><div class="icon">⌕</div><h2>Acessar outro computador</h2><p>Informe o código e a senha fornecidos pela pessoa que compartilhará a tela.</p><label for="code">Código de acesso</label><input id="code" inputmode="numeric" maxlength="9" placeholder="123 456 789"><label for="password">Senha temporária</label><input id="password" type="password" maxlength="32" placeholder="Digite a senha"><button class="button" id="connect">Solicitar conexão</button><div id="status" role="status">Aguardando seus dados.</div></article></section>
-<section class="viewer hidden" id="viewer"><div class="viewerbar"><b>Computador remoto</b><button id="fullscreen" class="small">Tela cheia</button><button id="disconnect" class="small danger">Desconectar</button></div><video id="remoteVideo" autoplay playsinline tabindex="0"></video><p class="hint">Clique na imagem para enviar movimentos e use o teclado enquanto a tela estiver selecionada. O computador remoto pode encerrar a sessão a qualquer momento.</p></section>
-<footer>Ratitools Remote · Acesso temporário, consentido e criptografado em produção.</footer></main><script src="/static/viewer.js"></script></body></html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#10213d">
+  <title>Ratitools Remote | Suporte remoto</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="/" aria-label="Ratitools Remote">
+    <span class="mark">R</span><span>ratitools <b>remote</b></span>
+  </a>
+  <span class="secure"><span class="secure-dot"></span> Conexão com autorização</span>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="eyebrow">SUPORTE REMOTO SIMPLES E SEGURO</div>
+    <h1>Seu suporte, <span>à distância.</span></h1>
+    <p>Compartilhe sua tela ou conecte-se a outro computador usando um código e uma senha temporários.</p>
+  </section>
+
+  <section class="cards">
+    <article class="card host-card">
+      <div class="card-icon" aria-hidden="true">▣</div>
+      <h2>Meu computador</h2>
+      <p>Seus dados de acesso são gerados automaticamente ao abrir a página.</p>
+
+      <div class="access-panel">
+        <span class="field-caption">MEU CÓDIGO DE ACESSO</span>
+        <div class="access-code" id="myCode" aria-live="polite">Gerando código...</div>
+        <span class="field-caption password-caption">SENHA TEMPORÁRIA</span>
+        <div class="password-row">
+          <span class="access-password" id="myPassword">••••••••</span>
+          <button class="copy-button" id="copyCredentials" type="button" disabled>Copiar</button>
+        </div>
+      </div>
+      <button class="button" id="shareScreen" type="button" disabled>Compartilhar minha tela</button>
+      <div class="status" id="hostStatus" role="status">Preparando uma sessão segura...</div>
+      <p class="fine-print">A visualização só começa depois da sua autorização. Você pode interromper a qualquer momento.</p>
+    </article>
+
+    <article class="card join-card">
+      <div class="card-icon search-icon" aria-hidden="true">⌕</div>
+      <h2>Acessar outro computador</h2>
+      <p>Informe os dados fornecidos pela pessoa que compartilhará a tela.</p>
+      <form id="joinForm">
+        <label for="code">Código de acesso</label>
+        <input id="code" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="Digite os 9 números" required>
+        <label for="password">Senha temporária</label>
+        <input id="password" type="password" autocomplete="one-time-code" maxlength="8" placeholder="Digite a senha" required>
+        <button class="button" id="connect" type="submit">Solicitar conexão</button>
+      </form>
+      <div class="status" id="status" role="status">Aguardando os dados do outro computador.</div>
+      <p class="fine-print">A conexão depende da autorização no computador de destino.</p>
+    </article>
+  </section>
+
+  <section class="viewer hidden" id="viewer">
+    <div class="viewerbar">
+      <b>Visualização do computador remoto</b>
+      <button id="fullscreen" class="small" type="button">Tela cheia</button>
+      <button id="disconnect" class="small danger" type="button">Desconectar</button>
+    </div>
+    <video id="remoteVideo" autoplay playsinline></video>
+    <p class="hint">Somente visualização de tela. Mouse e teclado do computador remoto não são controlados.</p>
+  </section>
+
+  <footer>Ratitools Remote · Compartilhamento temporário, com autorização e criptografia em trânsito via HTTPS.</footer>
+</main>
+<script src="/static/viewer.js"></script>
+</body>
+</html>
