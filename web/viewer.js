@@ -6,7 +6,7 @@ const viewerPanel = $("viewer");
 const connectButton = $("connect");
 let hostWs = null, viewerWs = null, hostPc = null, viewerPc = null;
 let hostGenerating = false;
-let screenStream = null, sessionCode = null, sessionPassword = null;
+let screenStream = null, sessionCode = null;
 let pendingHostIce = [], pendingViewerIce = [];
 
 const setHostStatus = (message) => hostStatus.textContent = message;
@@ -29,16 +29,15 @@ function startHostSession() {
     const message = JSON.parse(event.data);
     if (message.type === "session_created") {
       sessionCode = message.code;
-      sessionPassword = message.password;
       hostGenerating = false;
       $("myCode").textContent = sessionCode.replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3");
-      $("myPassword").textContent = sessionPassword;
+      $("myPassword").textContent = "Senha definida pelo proprietário";
       $("copyCredentials").disabled = false;
       $("shareScreen").disabled = false;
       $("shareScreen").textContent = screenStream
         ? "Parar compartilhamento"
         : "Compartilhar minha tela";
-      setHostStatus("Código e senha gerados pelo servidor. Compartilhe esses dados com o outro computador.");
+      setHostStatus("Código temporário gerado. Compartilhe o código e a senha que você configurou em Meu computador.");
     } else if (message.type === "approval_request") {
       const accepted = Boolean(screenStream) && window.confirm("Outro computador deseja visualizar sua tela. Você autoriza esta conexão?");
       if (!screenStream) setHostStatus("Compartilhe sua tela antes de autorizar uma conexão.");
@@ -56,6 +55,9 @@ function startHostSession() {
       setHostStatus("A conexão foi encerrada. Gere um novo acesso para iniciar outra sessão.");
     } else if (message.type === "error") {
       setHostStatus(message.message || "O servidor não conseguiu gerar o acesso.");
+      hostGenerating = false;
+      $("shareScreen").disabled = false;
+      $("shareScreen").textContent = "Compartilhar minha tela";
     }
   };
   hostWs.onerror = () => {
@@ -141,8 +143,8 @@ $("shareScreen").addEventListener("click", () => {
     return;
   }
 
-  // Inicia o seletor de tela imediatamente durante o clique do usuário.
-  // Em paralelo, solicita ao servidor a criação da sessão e das credenciais.
+  // O servidor valida se a senha pessoal de acesso ao computador já foi salva.
+  // O seletor de tela continua sendo aberto diretamente no clique do usuário.
   startScreenShare();
   if (!sessionCode || !hostWs || hostWs.readyState !== WebSocket.OPEN) {
     if (hostWs && hostWs.readyState !== WebSocket.CLOSED) {
@@ -151,17 +153,18 @@ $("shareScreen").addEventListener("click", () => {
     }
     hostWs = null;
     sessionCode = null;
-    sessionPassword = null;
     $("myCode").textContent = "Gerando código...";
-    $("myPassword").textContent = "••••••••";
+    $("myPassword").textContent = "Senha definida por você";
     $("copyCredentials").disabled = true;
     startHostSession();
   }
 });
 
 $("copyCredentials").addEventListener("click", async () => {
-  if (!sessionCode || !sessionPassword) return;
-  const credentials = `Código de acesso: ${sessionCode}\nSenha temporária: ${sessionPassword}`;
+  if (!sessionCode) return;
+  const password = $("computerPassword").value;
+  if (!password) { setHostStatus("Para copiar os dados, informe novamente a senha no campo de configuração da seção Meu computador."); return; }
+  const credentials = `Código temporário: ${sessionCode}\nSenha de acesso ao computador: ${password}`;
   try {
     await navigator.clipboard.writeText(credentials);
     $("copyCredentials").textContent = "Copiado!";
@@ -182,9 +185,9 @@ $("joinForm").addEventListener("submit", event => {
 
 function connectToHost() {
   const code = $("code").value.trim();
-  const password = $("password").value.trim().toUpperCase();
-  if (!/^\d{9}$/.test(code) || !/^[A-Z0-9]{8}$/.test(password)) {
-    setStatus("Informe o código de 9 números e a senha temporária de 8 caracteres.");
+  const password = $("password").value;
+  if (!/^\d{9}$/.test(code) || !password || password.length > 128) {
+    setStatus("Informe o código temporário de 9 números e a senha definida pelo proprietário.");
     return;
   }
   connectButton.disabled = true;

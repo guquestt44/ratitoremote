@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#10213d">
   <title>Ratitools Remote | Suporte remoto</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261215-remote5">
+  <link rel="stylesheet" href="/static/style.css?v=20261215-remote6">
 </head>
 <body>
 <header>
@@ -19,7 +19,7 @@
   <section class="hero">
     <div class="eyebrow">SUPORTE REMOTO SIMPLES E SEGURO</div>
     <h1>Seu suporte, <span>à distância.</span></h1>
-    <p>Compartilhe sua tela ou conecte-se a outro computador usando um código e uma senha temporários.</p>
+    <p>Compartilhe sua tela ou conecte-se a outro computador usando seu código de conta e uma senha de acesso ao computador.</p>
   </section>
 
   <section class="auth-card" id="authPanel">
@@ -35,7 +35,7 @@
         <label>Nome completo</label><input name="name" required minlength="2">
         <label>E-mail</label><input name="email" type="email" required>
         <label>Crie sua senha</label><input name="password" type="password" minlength="10" maxlength="128" autocomplete="new-password" required>
-        <p class="fine-print">Seu código exclusivo será gerado automaticamente. Você cria sua própria senha e poderá alterá-la depois de entrar na conta.</p>
+        <p class="fine-print">Seu código exclusivo será gerado automaticamente. A senha criada aqui é usada somente para entrar na sua conta. A senha para acessar este computador é configurada separadamente em “Meu computador”.</p>
         <button class="button" type="submit">Solicitar cadastro</button><div class="status" id="registerMessage" role="status"></div>
       </form>
     </div>
@@ -43,15 +43,7 @@
       <div><span id="welcomeUser"></span><div class="account-code">Meu código permanente: <strong id="accountCode">—</strong></div></div>
       <button id="logoutButton" class="small" type="button">Sair</button>
     </div>
-    <section id="passwordPanel" class="card hidden password-panel">
-      <h2>Minha senha</h2><p>Crie uma senha pessoal, salve-a e altere-a quando desejar. Ela não é exibida novamente depois de salva.</p>
-      <form id="passwordForm">
-        <label for="currentAccountPassword">Senha atual</label><input id="currentAccountPassword" name="current_password" type="password" autocomplete="current-password" required>
-        <label for="newAccountPassword">Nova senha</label><input id="newAccountPassword" name="new_password" type="password" minlength="10" maxlength="128" autocomplete="new-password" required>
-        <label for="confirmAccountPassword">Confirmar nova senha</label><input id="confirmAccountPassword" name="confirm_password" type="password" minlength="10" maxlength="128" autocomplete="new-password" required>
-        <button class="button" type="submit">Salvar / alterar senha</button><div class="status" id="passwordMessage" role="status"></div>
-      </form>
-    </section>
+
   </section>
   <section id="adminPanel" class="card hidden admin-panel">
     <h2>Administração de usuários</h2><p>Autorize, bloqueie ou reative cadastros. O bloqueio encerra as sessões do usuário.</p><div id="usersTable">Carregando usuários...</div>
@@ -61,14 +53,22 @@
     <article class="card host-card">
       <div class="card-icon" aria-hidden="true">▣</div>
       <h2>Meu computador</h2>
-      <p>Clique no botão abaixo para gerar seu código e sua senha no servidor e escolher a tela que deseja compartilhar.</p>
+      <p>Defina a senha que será solicitada à pessoa que deseja acessar este computador. Depois, gere um código temporário e escolha a tela que deseja compartilhar.</p>
+      <form id="computerPasswordForm" class="computer-password-form">
+        <label for="computerPassword">Senha para acessar este computador</label>
+        <input id="computerPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Crie sua senha de acesso" required>
+        <label for="computerPasswordConfirm">Confirme a senha</label>
+        <input id="computerPasswordConfirm" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Digite novamente" required>
+        <button class="button secondary-action" type="submit">Salvar / alterar senha do computador</button>
+        <div class="status" id="computerPasswordStatus" role="status">Carregando configuração da senha...</div>
+      </form>
 
       <div class="access-panel">
         <span class="field-caption">CÓDIGO TEMPORÁRIO DESTA SESSÃO</span>
         <div class="access-code" id="myCode" aria-live="polite">Será gerado ao compartilhar a tela</div>
-        <span class="field-caption password-caption">SENHA TEMPORÁRIA DA SESSÃO</span>
+        <span class="field-caption password-caption">SENHA DE ACESSO AO COMPUTADOR</span>
         <div class="password-row">
-          <span class="access-password" id="myPassword">••••••••</span>
+          <span class="access-password" id="myPassword">Definida por você</span>
           <button class="copy-button" id="copyCredentials" type="button" disabled>Copiar</button>
         </div>
       </div>
@@ -80,12 +80,12 @@
     <article class="card join-card">
       <div class="card-icon search-icon" aria-hidden="true">⌕</div>
       <h2>Acessar outro computador</h2>
-      <p>Informe o código temporário e a senha da sessão fornecidos pelo outro computador.</p>
+      <p>Informe o código temporário e a senha de acesso ao computador fornecidos pela outra pessoa.</p>
       <form id="joinForm">
         <label for="code">Código de acesso</label>
         <input id="code" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="Digite os 9 números" required>
-        <label for="password">Senha temporária</label>
-        <input id="password" type="password" autocomplete="one-time-code" maxlength="8" placeholder="Digite a senha" required>
+        <label for="password">Senha de acesso ao computador</label>
+        <input id="password" type="password" autocomplete="one-time-code" maxlength="128" placeholder="Digite a senha" required>
         <button class="button" id="connect" type="submit">Solicitar conexão</button>
       </form>
       <div class="status" id="status" role="status">Aguardando os dados de acesso.</div>
@@ -106,7 +106,7 @@
   </div>
   <footer>Ratitools Remote · Compartilhamento temporário, somente visualização e com autorização.</footer>
 </main>
-<script src="/static/auth.js?v=20261215-auth3"></script>
-<script src="/static/viewer.js?v=20261215-remote5"></script>
+<script src="/static/auth.js?v=20261215-auth4"></script>
+<script src="/static/viewer.js?v=20261215-remote6"></script>
 </body>
 </html>

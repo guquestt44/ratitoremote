@@ -67,6 +67,8 @@ def init_db():
         columns = {row['name'] for row in c.execute("PRAGMA table_info(users)").fetchall()}
         if 'access_code' not in columns:
             c.execute("ALTER TABLE users ADD COLUMN access_code TEXT")
+        if 'computer_password_hash' not in columns:
+            c.execute("ALTER TABLE users ADD COLUMN computer_password_hash TEXT")
         c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_access_code ON users(access_code) WHERE access_code IS NOT NULL")
         c.execute("CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at REAL NOT NULL, FOREIGN KEY(user_id) REFERENCES users(id))")
         if ADMIN_EMAIL and ADMIN_PASSWORD:
@@ -129,21 +131,26 @@ async def login(payload: dict):
     response.set_cookie(COOKIE_NAME,token,httponly=True,secure=True,samesite='lax',max_age=60*60*24*7,path='/')
     return response
 
-@app.post("/api/account/password")
-async def change_account_password(payload: dict, request: Request):
+@app.post("/api/computer/password")
+async def save_computer_password(payload: dict, request: Request):
     user = require_user(request)
-    current = str(payload.get("current_password", ""))
-    new = str(payload.get("new_password", ""))
+    new = str(payload.get("password", ""))
     confirm = str(payload.get("confirm_password", ""))
-    if not pw_ok(current, user["password_hash"]):
-        raise HTTPException(400, "A senha atual está incorreta.")
-    if len(new) < 10 or len(new) > 128:
-        raise HTTPException(400, "A nova senha deve ter entre 10 e 128 caracteres.")
+    if len(new) < 8 or len(new) > 128:
+        raise HTTPException(400, "A senha do computador deve ter entre 8 e 128 caracteres.")
     if new != confirm:
         raise HTTPException(400, "A confirmação da senha não confere.")
     with db() as c:
-        c.execute("UPDATE users SET password_hash=? WHERE id=?", (pw_hash(new), user["id"]))
-    return {"ok": True, "message": "Senha alterada com sucesso."}
+        c.execute("UPDATE users SET computer_password_hash=? WHERE id=?", (pw_hash(new), user["id"]))
+    # A troca da senha encerra sessões remotas já abertas para exigir a nova senha.
+    for room_code, room in list(rooms.items()):
+        if room.get("host_user_id") == user["id"]:
+            for peer in (room.get("host"), room.get("viewer")):
+                if peer:
+                    try: await peer.send_json({"type":"session_closed", "message":"A senha de acesso ao computador foi alterada. Gere um novo código."})
+                    except Exception: pass
+            rooms.pop(room_code, None)
+    return {"ok": True, "message": "Senha de acesso ao computador salva com sucesso."}
 
 @app.post("/api/logout")
 async def logout(request: Request):
@@ -155,7 +162,7 @@ async def logout(request: Request):
 @app.get("/api/me")
 async def me(request: Request):
     user=require_user(request)
-    return {"name":user['name'],"email":user['email'],"access_code":user['access_code'],"role":user['role'],"status":user['status']}
+    return {"name":user['name'],"email":user['email'],"access_code":user['access_code'],"role":user['role'],"status":user['status'],"has_computer_password":bool(user.get('computer_password_hash'))}
 
 @app.get("/api/admin/users")
 async def admin_users(request: Request):
@@ -185,20 +192,11 @@ async def admin_action(user_id: int, action: str, request: Request):
     return {"ok":True,"status":status}
 
 
-def password_hash(code: str, password: str) -> str:
-    return hashlib.sha256((code + ":" + password).encode()).hexdigest()
-
-
 def new_code() -> str:
     while True:
         code = "".join(secrets.choice(string.digits) for _ in range(9))
         if code not in rooms:
             return code
-
-
-def new_password() -> str:
-    alphabet = string.ascii_uppercase + string.digits
-    return "".join(secrets.choice(alphabet) for _ in range(8))
 
 
 def get_room(code):
@@ -238,16 +236,18 @@ async def websocket_endpoint(ws: WebSocket):
                 for old_code, old_room in list(rooms.items()):
                     if old_room.get("host") is ws:
                         rooms.pop(old_code, None)
+                if not user.get("computer_password_hash"):
+                    await ws.send_json({"type":"error", "message":"Configure e salve a senha de acesso ao computador na seção Meu computador antes de compartilhar a tela."})
+                    continue
                 code = new_code()
-                password = new_password()
                 rooms[code] = {
-                    "password_hash": password_hash(code, password),
+                    "password_hash": user["computer_password_hash"],
                     "host": ws, "viewer": None, "approved": False,
                     "created_at": time.time(), "attempts": 0,
                     "host_user_id": user['id'], "viewer_user_id": None,
                 }
                 role = "host"
-                await ws.send_json({"type": "session_created", "code": code, "password": password})
+                await ws.send_json({"type": "session_created", "code": code})
 
             elif kind == "join_request":
                 requested_code = str(msg.get("code", "")).strip()
@@ -259,9 +259,8 @@ async def websocket_endpoint(ws: WebSocket):
                 if room["attempts"] > MAX_ATTEMPTS:
                     await ws.send_json({"type": "error", "message": "Limite de tentativas excedido. Gere um novo código."})
                     continue
-                supplied = password_hash(requested_code, str(msg.get("password", "")))
-                if not secrets.compare_digest(room["password_hash"], supplied):
-                    await ws.send_json({"type": "error", "message": "Senha temporária incorreta."})
+                if not pw_ok(str(msg.get("password", "")), room["password_hash"]):
+                    await ws.send_json({"type": "error", "message": "Senha de acesso ao computador incorreta."})
                     continue
                 code, role = requested_code, "viewer"
                 room["viewer"] = ws

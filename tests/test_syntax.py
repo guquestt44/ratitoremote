@@ -23,7 +23,8 @@ def test_access_is_explicitly_generated():
     js = Path("web/viewer.js").read_text(encoding="utf-8")
     assert 'id="shareScreen"' in html
     assert 'id="accountCode"' in html
-    assert 'id="passwordForm"' in html
+    assert 'id="computerPasswordForm"' in html
+    assert 'id="computerPassword"' in html
     assert 'name="password"' in html
     assert '$("shareScreen").addEventListener("click"' in js
     assert 'addEventListener("click"' in js
@@ -42,7 +43,9 @@ def test_registration_and_admin_routes_exist():
     html = Path("web/index.html").read_text(encoding="utf-8")
     assert '@app.post("/api/register")' in server
     assert '@app.post("/api/login")' in server
-    assert '@app.post("/api/account/password")' in server
+    assert '@app.post("/api/computer/password")' in server
+    assert 'computer_password_hash' in server
+    assert '@app.post("/api/account/password")' not in server
     assert '@app.get("/api/admin/users")' in server
     assert 'id="registerForm"' in html
     assert 'id="adminPanel"' in html
