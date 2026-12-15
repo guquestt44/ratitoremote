@@ -102,13 +102,15 @@ async def register(payload: dict):
     name=str(payload.get('name','')).strip(); email=str(payload.get('email','')).strip().lower()
     if len(name)<2 or len(email)>254 or '@' not in email:
         raise HTTPException(400, "Informe nome e e-mail válido.")
-    password = new_account_password()
+    password = str(payload.get("password", ""))
+    if len(password) < 10 or len(password) > 128:
+        raise HTTPException(400, "Crie uma senha com pelo menos 10 caracteres.")
     try:
         with db() as c:
             code = unique_account_code(c)
             c.execute("INSERT INTO users(name,email,password_hash,status,role,created_at,access_code) VALUES(?,?,?,?,?,?,?)", (name,email,pw_hash(password),'pending','user',time.time(),code))
     except sqlite3.IntegrityError: raise HTTPException(409, "Este e-mail já possui cadastro.")
-    return {"status":"pending", "access_code":code, "initial_password":password, "message":"Cadastro recebido. Guarde seu código e sua senha exclusivos. Aguarde a aprovação do administrador."}
+    return {"status":"pending", "access_code":code, "message":"Cadastro recebido. Seu código exclusivo já foi criado. Aguarde a aprovação do administrador."}
 
 @app.post("/api/login")
 async def login(payload: dict):
@@ -123,9 +125,25 @@ async def login(payload: dict):
     if user['status'] != 'approved': raise HTTPException(403,"Sua conta ainda não foi autorizada ou está bloqueada.")
     token=secrets.token_urlsafe(40); digest=hashlib.sha256(token.encode()).hexdigest()
     with db() as c: c.execute("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)",(digest,user['id'],time.time()+60*60*24*7))
-    response=JSONResponse({"name":user['name'],"role":user['role']})
+    response=JSONResponse({"name":user['name'],"role":user['role'],"access_code":user['access_code']})
     response.set_cookie(COOKIE_NAME,token,httponly=True,secure=True,samesite='lax',max_age=60*60*24*7,path='/')
     return response
+
+@app.post("/api/account/password")
+async def change_account_password(payload: dict, request: Request):
+    user = require_user(request)
+    current = str(payload.get("current_password", ""))
+    new = str(payload.get("new_password", ""))
+    confirm = str(payload.get("confirm_password", ""))
+    if not pw_ok(current, user["password_hash"]):
+        raise HTTPException(400, "A senha atual está incorreta.")
+    if len(new) < 10 or len(new) > 128:
+        raise HTTPException(400, "A nova senha deve ter entre 10 e 128 caracteres.")
+    if new != confirm:
+        raise HTTPException(400, "A confirmação da senha não confere.")
+    with db() as c:
+        c.execute("UPDATE users SET password_hash=? WHERE id=?", (pw_hash(new), user["id"]))
+    return {"ok": True, "message": "Senha alterada com sucesso."}
 
 @app.post("/api/logout")
 async def logout(request: Request):

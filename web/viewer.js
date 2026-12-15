@@ -19,7 +19,7 @@ function startHostSession() {
   hostGenerating = true;
   $("shareScreen").disabled = true;
   $("shareScreen").textContent = "Gerando acesso...";
-  setHostStatus("Conectando ao servidor e criando seu código e senha...");
+  setHostStatus("Conectando ao servidor e criando os dados temporários desta sessão...");
 
   hostWs = new WebSocket(wsUrl());
   hostWs.onopen = () => {
