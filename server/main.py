@@ -4,6 +4,13 @@ import hashlib
 import secrets
 import string
 import time
+import os
+import sqlite3
+import hmac
+import json
+from contextlib import contextmanager
+from fastapi import Request, HTTPException
+from fastapi.responses import JSONResponse
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -11,13 +18,125 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 BASE = Path(__file__).resolve().parent.parent
-app = FastAPI(title="Ratitools Remote", version="0.2.0")
+app = FastAPI(title="Ratitools Remote", version="0.3.0")
 app.mount("/static", StaticFiles(directory=BASE / "web"), name="static")
 
 # In-memory sessions: restarting the service invalidates every code/password.
 rooms = {}
 SESSION_TTL = 60 * 60
 MAX_ATTEMPTS = 8
+
+DB_PATH = os.getenv("RATITOOLS_DB_PATH", str(BASE / "ratitools.db"))
+COOKIE_NAME = "ratitools_session"
+COOKIE_SECRET = os.getenv("RATITOOLS_COOKIE_SECRET", "")
+ADMIN_EMAIL = os.getenv("RATITOOLS_ADMIN_EMAIL", "").strip().lower()
+ADMIN_PASSWORD = os.getenv("RATITOOLS_ADMIN_PASSWORD", "")
+
+def db():
+    conn = sqlite3.connect(DB_PATH, timeout=20)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+def pw_hash(password, salt=None):
+    salt = salt or secrets.token_bytes(16)
+    digest = hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1)
+    return salt.hex() + "$" + digest.hex()
+
+def pw_ok(password, stored):
+    try:
+        salt_hex, digest_hex = stored.split("$", 1)
+        salt = bytes.fromhex(salt_hex)
+        actual = hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1).hex()
+        return hmac.compare_digest(actual, digest_hex)
+    except Exception:
+        return False
+
+def init_db():
+    with db() as c:
+        c.execute("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', role TEXT NOT NULL DEFAULT 'user', created_at REAL NOT NULL)")
+        c.execute("CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at REAL NOT NULL, FOREIGN KEY(user_id) REFERENCES users(id))")
+        if ADMIN_EMAIL and ADMIN_PASSWORD:
+            row = c.execute("SELECT id FROM users WHERE email=?", (ADMIN_EMAIL,)).fetchone()
+            if not row:
+                c.execute("INSERT INTO users(name,email,password_hash,status,role,created_at) VALUES(?,?,?,?,?,?)", ("Administrador", ADMIN_EMAIL, pw_hash(ADMIN_PASSWORD), "approved", "admin", time.time()))
+            else:
+                c.execute("UPDATE users SET status='approved', role='admin' WHERE email=?", (ADMIN_EMAIL,))
+
+init_db()
+
+def current_user_from_token(token):
+    if not token: return None
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    with db() as c:
+        row = c.execute("SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?", (digest, time.time())).fetchone()
+    return dict(row) if row else None
+
+def require_user(request: Request, admin=False):
+    user = current_user_from_token(request.cookies.get(COOKIE_NAME))
+    if not user or user['status'] != 'approved': raise HTTPException(401, "Faça login com uma conta autorizada.")
+    if admin and user['role'] != 'admin': raise HTTPException(403, "Apenas o administrador pode realizar esta ação.")
+    return user
+
+@app.post("/api/register")
+async def register(payload: dict):
+    name=str(payload.get('name','')).strip(); email=str(payload.get('email','')).strip().lower(); password=str(payload.get('password',''))
+    if len(name)<2 or len(email)>254 or '@' not in email or len(password)<10:
+        raise HTTPException(400, "Informe nome, e-mail válido e senha com pelo menos 10 caracteres.")
+    try:
+        with db() as c: c.execute("INSERT INTO users(name,email,password_hash,status,role,created_at) VALUES(?,?,?,?,?,?)", (name,email,pw_hash(password),'pending','user',time.time()))
+    except sqlite3.IntegrityError: raise HTTPException(409, "Este e-mail já possui cadastro.")
+    return {"status":"pending", "message":"Cadastro recebido. Aguarde a aprovação do administrador."}
+
+@app.post("/api/login")
+async def login(payload: dict):
+    email=str(payload.get('email','')).strip().lower(); password=str(payload.get('password',''))
+    with db() as c: user=c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+    if not user or not pw_ok(password,user['password_hash']): raise HTTPException(401,"E-mail ou senha incorretos.")
+    if user['status'] != 'approved': raise HTTPException(403,"Sua conta ainda não foi autorizada ou está bloqueada.")
+    token=secrets.token_urlsafe(40); digest=hashlib.sha256(token.encode()).hexdigest()
+    with db() as c: c.execute("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)",(digest,user['id'],time.time()+60*60*24*7))
+    response=JSONResponse({"name":user['name'],"role":user['role']})
+    response.set_cookie(COOKIE_NAME,token,httponly=True,secure=True,samesite='lax',max_age=60*60*24*7,path='/')
+    return response
+
+@app.post("/api/logout")
+async def logout(request: Request):
+    token=request.cookies.get(COOKIE_NAME)
+    if token:
+        with db() as c: c.execute("DELETE FROM sessions WHERE token_hash=?",(hashlib.sha256(token.encode()).hexdigest(),))
+    response=JSONResponse({"ok":True}); response.delete_cookie(COOKIE_NAME,path='/'); return response
+
+@app.get("/api/me")
+async def me(request: Request):
+    user=require_user(request)
+    return {"name":user['name'],"email":user['email'],"role":user['role'],"status":user['status']}
+
+@app.get("/api/admin/users")
+async def admin_users(request: Request):
+    require_user(request,True)
+    with db() as c: rows=c.execute("SELECT id,name,email,status,role,created_at FROM users ORDER BY created_at DESC").fetchall()
+    return [dict(r) for r in rows]
+
+@app.post("/api/admin/users/{user_id}/{action}")
+async def admin_action(user_id: int, action: str, request: Request):
+    require_user(request,True)
+    if action not in ('approve','block','revoke'): raise HTTPException(400,"Ação inválida.")
+    status={'approve':'approved','block':'blocked','revoke':'pending'}[action]
+    with db() as c:
+        target=c.execute("SELECT role FROM users WHERE id=?",(user_id,)).fetchone()
+        if not target: raise HTTPException(404,"Usuário não encontrado.")
+        if target['role']=='admin': raise HTTPException(403,"Não é permitido alterar outro administrador por esta tela.")
+        c.execute("UPDATE users SET status=? WHERE id=?",(status,user_id))
+        if status!='approved': c.execute("DELETE FROM sessions WHERE user_id=?",(user_id,))
+    # Invalidar imediatamente sessões remotas pertencentes ao usuário.
+    for room_code, room in list(rooms.items()):
+        if room.get('host_user_id')==user_id or room.get('viewer_user_id')==user_id:
+            for peer in (room.get('host'),room.get('viewer')):
+                if peer:
+                    try: await peer.send_json({"type":"session_closed","message":"Conta desautorizada pelo administrador."})
+                    except Exception: pass
+            rooms.pop(room_code,None)
+    return {"ok":True,"status":status}
 
 
 def password_hash(code: str, password: str) -> str:
@@ -56,6 +175,10 @@ async def health():
 
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
+    user = current_user_from_token(ws.cookies.get(COOKIE_NAME))
+    if not user or user['status'] != 'approved':
+        await ws.close(code=4401, reason="Conta não autorizada")
+        return
     await ws.accept()
     role = None
     code = None
@@ -75,6 +198,7 @@ async def websocket_endpoint(ws: WebSocket):
                     "password_hash": password_hash(code, password),
                     "host": ws, "viewer": None, "approved": False,
                     "created_at": time.time(), "attempts": 0,
+                    "host_user_id": user['id'], "viewer_user_id": None,
                 }
                 role = "host"
                 await ws.send_json({"type": "session_created", "code": code, "password": password})
@@ -95,6 +219,7 @@ async def websocket_endpoint(ws: WebSocket):
                     continue
                 code, role = requested_code, "viewer"
                 room["viewer"] = ws
+                room["viewer_user_id"] = user['id']
                 await room["host"].send_json({"type": "approval_request"})
                 await ws.send_json({"type": "waiting_approval"})
 

@@ -33,3 +33,14 @@ def test_viewer_negotiates_incoming_video():
     assert 'addTransceiver("video", { direction: "recvonly" })' in js
     assert "setRemoteDescription" in js
     assert "ontrack" in js
+
+
+def test_registration_and_admin_routes_exist():
+    server = Path("server/main.py").read_text(encoding="utf-8")
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    assert '@app.post("/api/register")' in server
+    assert '@app.post("/api/login")' in server
+    assert '@app.get("/api/admin/users")' in server
+    assert 'id="registerForm"' in html
+    assert 'id="adminPanel"' in html
+    assert "current_user_from_token(ws.cookies.get(COOKIE_NAME))" in server

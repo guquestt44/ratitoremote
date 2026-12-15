@@ -35,3 +35,21 @@ Acesse `http://127.0.0.1:8000`.
 - O servidor precisa de HTTPS/WSS em produção.
 - O STUN público de demonstração está configurado. Algumas redes corporativas/restritas exigem TURN.
 - Esta versão é um MVP e deve ser validada em computadores e redes reais antes de uso operacional.
+
+
+## Cadastro, aprovação e painel administrativo (versão 0.3)
+
+O portal agora possui cadastro público, login e aprovação administrativa. Novos cadastros ficam como `pending` e não conseguem abrir o WebSocket de suporte até serem aprovados. O administrador pode aprovar, bloquear ou devolver a conta ao estado pendente. Bloquear/remove sessões de login e encerra sessões remotas ativas do usuário.
+
+### Configuração obrigatória no Render
+Configure estas variáveis de ambiente no serviço antes de liberar o portal:
+
+- `RATITOOLS_ADMIN_EMAIL`: e-mail da conta administradora inicial.
+- `RATITOOLS_ADMIN_PASSWORD`: senha forte inicial (mínimo recomendado de 16 caracteres).
+- `RATITOOLS_COOKIE_SECRET`: segredo aleatório longo para uso futuro em assinatura/gestão de sessão.
+- `RATITOOLS_DB_PATH`: caminho persistente do banco SQLite, por exemplo `/var/data/ratitools.db`.
+
+**Persistência:** associe um disco persistente do Render montado em `/var/data`. Sem disco persistente (ou migração para PostgreSQL gerenciado), o banco SQLite poderá ser perdido em novo deploy/reinicialização. Não publique o serviço com cadastro aberto antes de definir as variáveis do administrador e a persistência do banco.
+
+### Limite desta entrega
+Esta etapa implementa portal, autenticação central, autorização e bloqueio de sessões no serviço web. O agente/aplicativo Windows de controle remoto ainda não foi criado nesta entrega; a tela web atual continua sendo o cliente de compartilhamento/visualização já existente. O controle de mouse, teclado e clipboard requer o agente Windows e será uma etapa separada, integrado a estas mesmas contas e permissões.
