@@ -51,16 +51,36 @@ def pw_ok(password, stored):
     except Exception:
         return False
 
+def unique_account_code(conn):
+    while True:
+        candidate = "RT" + "".join(secrets.choice(string.digits) for _ in range(8))
+        if not conn.execute("SELECT 1 FROM users WHERE access_code=?", (candidate,)).fetchone():
+            return candidate
+
+def new_account_password():
+    alphabet = string.ascii_letters + string.digits + "!@#$%*-_"
+    return "".join(secrets.choice(alphabet) for _ in range(16))
+
 def init_db():
     with db() as c:
         c.execute("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', role TEXT NOT NULL DEFAULT 'user', created_at REAL NOT NULL)")
+        columns = {row['name'] for row in c.execute("PRAGMA table_info(users)").fetchall()}
+        if 'access_code' not in columns:
+            c.execute("ALTER TABLE users ADD COLUMN access_code TEXT")
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_access_code ON users(access_code) WHERE access_code IS NOT NULL")
         c.execute("CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at REAL NOT NULL, FOREIGN KEY(user_id) REFERENCES users(id))")
         if ADMIN_EMAIL and ADMIN_PASSWORD:
             row = c.execute("SELECT id FROM users WHERE email=?", (ADMIN_EMAIL,)).fetchone()
             if not row:
-                c.execute("INSERT INTO users(name,email,password_hash,status,role,created_at) VALUES(?,?,?,?,?,?)", ("Administrador", ADMIN_EMAIL, pw_hash(ADMIN_PASSWORD), "approved", "admin", time.time()))
+                c.execute("INSERT INTO users(name,email,password_hash,status,role,created_at,access_code) VALUES(?,?,?,?,?,?,?)", ("Administrador", ADMIN_EMAIL, pw_hash(ADMIN_PASSWORD), "approved", "admin", time.time(), unique_account_code(c)))
             else:
+                existing = c.execute("SELECT access_code FROM users WHERE email=?", (ADMIN_EMAIL,)).fetchone()
+                if not existing['access_code']:
+                    c.execute("UPDATE users SET access_code=? WHERE email=?", (unique_account_code(c), ADMIN_EMAIL))
                 c.execute("UPDATE users SET status='approved', role='admin' WHERE email=?", (ADMIN_EMAIL,))
+        # Atribui códigos permanentes a contas antigas, preservando os cadastros existentes.
+        for old in c.execute("SELECT id FROM users WHERE access_code IS NULL OR access_code='' ").fetchall():
+            c.execute("UPDATE users SET access_code=? WHERE id=?", (unique_account_code(c), old['id']))
 
 init_db()
 
@@ -79,19 +99,27 @@ def require_user(request: Request, admin=False):
 
 @app.post("/api/register")
 async def register(payload: dict):
-    name=str(payload.get('name','')).strip(); email=str(payload.get('email','')).strip().lower(); password=str(payload.get('password',''))
-    if len(name)<2 or len(email)>254 or '@' not in email or len(password)<10:
-        raise HTTPException(400, "Informe nome, e-mail válido e senha com pelo menos 10 caracteres.")
+    name=str(payload.get('name','')).strip(); email=str(payload.get('email','')).strip().lower()
+    if len(name)<2 or len(email)>254 or '@' not in email:
+        raise HTTPException(400, "Informe nome e e-mail válido.")
+    password = new_account_password()
     try:
-        with db() as c: c.execute("INSERT INTO users(name,email,password_hash,status,role,created_at) VALUES(?,?,?,?,?,?)", (name,email,pw_hash(password),'pending','user',time.time()))
+        with db() as c:
+            code = unique_account_code(c)
+            c.execute("INSERT INTO users(name,email,password_hash,status,role,created_at,access_code) VALUES(?,?,?,?,?,?,?)", (name,email,pw_hash(password),'pending','user',time.time(),code))
     except sqlite3.IntegrityError: raise HTTPException(409, "Este e-mail já possui cadastro.")
-    return {"status":"pending", "message":"Cadastro recebido. Aguarde a aprovação do administrador."}
+    return {"status":"pending", "access_code":code, "initial_password":password, "message":"Cadastro recebido. Guarde seu código e sua senha exclusivos. Aguarde a aprovação do administrador."}
 
 @app.post("/api/login")
 async def login(payload: dict):
-    email=str(payload.get('email','')).strip().lower(); password=str(payload.get('password',''))
-    with db() as c: user=c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
-    if not user or not pw_ok(password,user['password_hash']): raise HTTPException(401,"E-mail ou senha incorretos.")
+    identifier=str(payload.get('identifier', payload.get('email',''))).strip()
+    password=str(payload.get('password',''))
+    with db() as c:
+        user=c.execute("SELECT * FROM users WHERE access_code=?", (identifier.upper(),)).fetchone()
+        # Compatibilidade para o administrador principal entrar com o e-mail configurado.
+        if not user and identifier.lower()==ADMIN_EMAIL:
+            user=c.execute("SELECT * FROM users WHERE email=? AND role='admin'", (identifier.lower(),)).fetchone()
+    if not user or not pw_ok(password,user['password_hash']): raise HTTPException(401,"Código de acesso ou senha incorretos.")
     if user['status'] != 'approved': raise HTTPException(403,"Sua conta ainda não foi autorizada ou está bloqueada.")
     token=secrets.token_urlsafe(40); digest=hashlib.sha256(token.encode()).hexdigest()
     with db() as c: c.execute("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)",(digest,user['id'],time.time()+60*60*24*7))
@@ -109,12 +137,12 @@ async def logout(request: Request):
 @app.get("/api/me")
 async def me(request: Request):
     user=require_user(request)
-    return {"name":user['name'],"email":user['email'],"role":user['role'],"status":user['status']}
+    return {"name":user['name'],"email":user['email'],"access_code":user['access_code'],"role":user['role'],"status":user['status']}
 
 @app.get("/api/admin/users")
 async def admin_users(request: Request):
     require_user(request,True)
-    with db() as c: rows=c.execute("SELECT id,name,email,status,role,created_at FROM users ORDER BY created_at DESC").fetchall()
+    with db() as c: rows=c.execute("SELECT id,name,email,access_code,status,role,created_at FROM users ORDER BY created_at DESC").fetchall()
     return [dict(r) for r in rows]
 
 @app.post("/api/admin/users/{user_id}/{action}")

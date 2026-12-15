@@ -41,6 +41,9 @@ Acesse `http://127.0.0.1:8000`.
 
 O portal agora possui cadastro público, login e aprovação administrativa. Novos cadastros ficam como `pending` e não conseguem abrir o WebSocket de suporte até serem aprovados. O administrador pode aprovar, bloquear ou devolver a conta ao estado pendente. Bloquear/remove sessões de login e encerra sessões remotas ativas do usuário.
 
+### Código e senha permanentes por usuário
+Cada conta recebe no cadastro um código permanente exclusivo no formato `RT` + 8 dígitos e uma senha inicial aleatória de 16 caracteres. O portal mostra essas duas credenciais uma única vez ao concluir o cadastro; o usuário deve guardá-las. O login normal é feito com código + senha. O administrador principal também pode entrar com o e-mail configurado em `RATITOOLS_ADMIN_EMAIL` + `RATITOOLS_ADMIN_PASSWORD`. A senha fica armazenada somente como hash; o painel administrativo mostra o código, nunca a senha. Para contas criadas em versões anteriores, a inicialização do banco atribui automaticamente um código permanente sem apagar os cadastros; a senha que já existia continua válida.
+
 ### Configuração obrigatória no Render
 Configure estas variáveis de ambiente no serviço antes de liberar o portal:
 

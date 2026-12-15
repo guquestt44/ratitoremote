@@ -26,7 +26,7 @@
     <div id="authForms" class="auth-grid">
       <form id="loginForm" class="card">
         <h2>Entrar na minha conta</h2><p>Acesso disponível para usuários autorizados.</p>
-        <label>E-mail</label><input name="email" type="email" autocomplete="username" required>
+        <label>Código de acesso (administrador também pode usar o e-mail cadastrado)</label><input name="identifier" autocomplete="username" required>
         <label>Senha</label><input name="password" type="password" autocomplete="current-password" required>
         <button class="button" type="submit">Entrar</button><div class="status" id="loginMessage" role="status"></div>
       </form>
@@ -34,11 +34,11 @@
         <h2>Criar cadastro</h2><p>Seu cadastro será enviado para aprovação do administrador.</p>
         <label>Nome completo</label><input name="name" required minlength="2">
         <label>E-mail</label><input name="email" type="email" required>
-        <label>Senha (mínimo 10 caracteres)</label><input name="password" type="password" minlength="10" required>
+        <p class="fine-print">Após o cadastro, o sistema gerará um código de acesso e uma senha exclusivos para sua conta. Guarde-os com segurança.</p>
         <button class="button" type="submit">Solicitar cadastro</button><div class="status" id="registerMessage" role="status"></div>
       </form>
     </div>
-    <div id="accountBar" class="account-bar hidden"><span id="welcomeUser"></span><button id="logoutButton" class="small" type="button">Sair</button></div>
+    <div id="accountBar" class="account-bar hidden"><span id="welcomeUser"></span><span id="accountCode" class="account-code"></span><button id="logoutButton" class="small" type="button">Sair</button></div>
   </section>
   <section id="adminPanel" class="card hidden admin-panel">
     <h2>Administração de usuários</h2><p>Autorize, bloqueie ou reative cadastros. O bloqueio encerra as sessões do usuário.</p><div id="usersTable">Carregando usuários...</div>
@@ -93,7 +93,7 @@
   </div>
   <footer>Ratitools Remote · Compartilhamento temporário, somente visualização e com autorização.</footer>
 </main>
-<script src="/static/auth.js?v=20261215-auth1"></script>
+<script src="/static/auth.js?v=20261215-auth2"></script>
 <script src="/static/viewer.js?v=20261215-remote4"></script>
 </body>
 </html>
