@@ -65,6 +65,10 @@ async def websocket_endpoint(ws: WebSocket):
             kind = msg.get("type")
 
             if kind == "host_register":
+                # A conexão anfitriã só pode manter uma sessão ativa por vez.
+                for old_code, old_room in list(rooms.items()):
+                    if old_room.get("host") is ws:
+                        rooms.pop(old_code, None)
                 code = new_code()
                 password = new_password()
                 rooms[code] = {
@@ -130,13 +134,13 @@ async def websocket_endpoint(ws: WebSocket):
     except Exception:
         pass
     finally:
-        if code:
-            room = rooms.get(code)
-            if room:
-                other = room["viewer"] if role == "host" else room["host"]
+        # Remove a sessão associada a este websocket mesmo em caso de queda inesperada.
+        for room_code, room in list(rooms.items()):
+            if room.get("host") is ws or room.get("viewer") is ws:
+                other = room["viewer"] if room.get("host") is ws else room["host"]
                 if other and other is not ws:
                     try:
                         await other.send_json({"type": "session_closed"})
                     except Exception:
                         pass
-                rooms.pop(code, None)
+                rooms.pop(room_code, None)

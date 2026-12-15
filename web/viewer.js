@@ -5,6 +5,7 @@ const video = $("remoteVideo");
 const viewerPanel = $("viewer");
 const connectButton = $("connect");
 let hostWs = null, viewerWs = null, hostPc = null, viewerPc = null;
+let hostGenerating = false;
 let screenStream = null, sessionCode = null, sessionPassword = null;
 let pendingHostIce = [], pendingViewerIce = [];
 
@@ -14,27 +15,35 @@ const wsUrl = () => `${location.protocol === "https:" ? "wss:" : "ws:"}//${locat
 const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
 
 function startHostSession() {
+  if (hostGenerating) return;
+  hostGenerating = true;
+  $("shareScreen").disabled = true;
+  $("shareScreen").textContent = "Gerando acesso...";
+  setHostStatus("Conectando ao servidor e criando seu código e senha...");
+
   hostWs = new WebSocket(wsUrl());
-  hostWs.onopen = () => hostWs.send(JSON.stringify({ type: "host_register" }));
+  hostWs.onopen = () => {
+    hostWs.send(JSON.stringify({ type: "host_register" }));
+  };
   hostWs.onmessage = async (event) => {
     const message = JSON.parse(event.data);
     if (message.type === "session_created") {
       sessionCode = message.code;
       sessionPassword = message.password;
+      hostGenerating = false;
       $("myCode").textContent = sessionCode.replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3");
       $("myPassword").textContent = sessionPassword;
-      $("shareScreen").disabled = false;
       $("copyCredentials").disabled = false;
-      setHostStatus("Aguardando conexão de outro computador.");
+      $("shareScreen").disabled = false;
+      $("shareScreen").textContent = screenStream
+        ? "Parar compartilhamento"
+        : "Compartilhar minha tela";
+      setHostStatus("Código e senha gerados pelo servidor. Compartilhe esses dados com o outro computador.");
     } else if (message.type === "approval_request") {
       const accepted = Boolean(screenStream) && window.confirm("Outro computador deseja visualizar sua tela. Você autoriza esta conexão?");
       if (!screenStream) setHostStatus("Compartilhe sua tela antes de autorizar uma conexão.");
       hostWs.send(JSON.stringify({ type: "approval", approved: accepted }));
-      if (accepted) {
-        setHostStatus("Conexão autorizada. Preparando compartilhamento da tela...");
-      } else {
-        setHostStatus("Solicitação recusada. Aguardando outra conexão.");
-      }
+      setHostStatus(accepted ? "Conexão autorizada. Preparando a transmissão da tela..." : "Solicitação recusada. Aguardando outra conexão.");
     } else if (message.type === "offer") {
       await answerViewerOffer(message.description);
     } else if (message.type === "ice" && message.candidate) {
@@ -44,14 +53,24 @@ function startHostSession() {
       } catch (_) {}
     } else if (message.type === "session_closed") {
       stopHostPeer();
-      setHostStatus("A conexão foi encerrada. Seu código atual não está mais ativo.");
-      $("shareScreen").disabled = true;
+      setHostStatus("A conexão foi encerrada. Gere um novo acesso para iniciar outra sessão.");
+    } else if (message.type === "error") {
+      setHostStatus(message.message || "O servidor não conseguiu gerar o acesso.");
     }
   };
-  hostWs.onerror = () => setHostStatus("Não foi possível conectar ao servidor. Atualize a página para tentar novamente.");
+  hostWs.onerror = () => {
+    setHostStatus("Falha ao conectar ao servidor. Confira se o deploy foi atualizado e tente novamente.");
+    hostGenerating = false;
+    $("shareScreen").disabled = false;
+    $("shareScreen").textContent = "Tentar novamente";
+  };
   hostWs.onclose = () => {
-    if (sessionCode) setHostStatus("Conexão com o servidor encerrada. Atualize a página para gerar novos dados.");
-    $("shareScreen").disabled = true;
+    if (hostGenerating) {
+      hostGenerating = false;
+      setHostStatus("O servidor encerrou a conexão antes de gerar seus dados. Tente novamente.");
+      $("shareScreen").disabled = false;
+      $("shareScreen").textContent = "Tentar novamente";
+    }
   };
 }
 
@@ -117,9 +136,26 @@ function stopScreenShare() {
 $("shareScreen").addEventListener("click", () => {
   if (screenStream) {
     stopScreenShare();
-    setHostStatus("Compartilhamento interrompido. Seus dados continuam ativos.");
-  } else {
-    startScreenShare();
+    setHostStatus("Compartilhamento interrompido. Seus dados de acesso continuam ativos.");
+    $("shareScreen").textContent = "Compartilhar minha tela";
+    return;
+  }
+
+  // Inicia o seletor de tela imediatamente durante o clique do usuário.
+  // Em paralelo, solicita ao servidor a criação da sessão e das credenciais.
+  startScreenShare();
+  if (!sessionCode || !hostWs || hostWs.readyState !== WebSocket.OPEN) {
+    if (hostWs && hostWs.readyState !== WebSocket.CLOSED) {
+      hostWs.onclose = null;
+      hostWs.close();
+    }
+    hostWs = null;
+    sessionCode = null;
+    sessionPassword = null;
+    $("myCode").textContent = "Gerando código...";
+    $("myPassword").textContent = "••••••••";
+    $("copyCredentials").disabled = true;
+    startHostSession();
   }
 });
 
@@ -229,4 +265,3 @@ $("disconnect").addEventListener("click", () => {
 $("fullscreen").addEventListener("click", () => video.requestFullscreen?.());
 
 // No mouse, keyboard, clipboard, or remote-control data channel is created.
-startHostSession();

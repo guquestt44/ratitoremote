@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#10213d">
   <title>Ratitools Remote | Suporte remoto</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=20261215-remote3">
 </head>
 <body>
 <header>
@@ -26,26 +26,26 @@
     <article class="card host-card">
       <div class="card-icon" aria-hidden="true">▣</div>
       <h2>Meu computador</h2>
-      <p>Seus dados de acesso são gerados automaticamente ao abrir a página.</p>
+      <p>Clique no botão abaixo para gerar seu código e sua senha no servidor e escolher a tela que deseja compartilhar.</p>
 
       <div class="access-panel">
         <span class="field-caption">MEU CÓDIGO DE ACESSO</span>
-        <div class="access-code" id="myCode" aria-live="polite">Gerando código...</div>
+        <div class="access-code" id="myCode" aria-live="polite">Ainda não gerado</div>
         <span class="field-caption password-caption">SENHA TEMPORÁRIA</span>
         <div class="password-row">
           <span class="access-password" id="myPassword">••••••••</span>
           <button class="copy-button" id="copyCredentials" type="button" disabled>Copiar</button>
         </div>
       </div>
-      <button class="button" id="shareScreen" type="button" disabled>Compartilhar minha tela</button>
-      <div class="status" id="hostStatus" role="status">Preparando uma sessão segura...</div>
+      <button class="button" id="shareScreen" type="button">Gerar meu acesso e compartilhar minha tela</button>
+      <div class="status" id="hostStatus" role="status">Nenhum acesso gerado. Clique no botão para começar.</div>
       <p class="fine-print">A visualização só começa depois da sua autorização. Você pode interromper a qualquer momento.</p>
     </article>
 
     <article class="card join-card">
       <div class="card-icon search-icon" aria-hidden="true">⌕</div>
       <h2>Acessar outro computador</h2>
-      <p>Informe os dados fornecidos pela pessoa que compartilhará a tela.</p>
+      <p>Informe o código e a senha fornecidos pelo outro computador.</p>
       <form id="joinForm">
         <label for="code">Código de acesso</label>
         <input id="code" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="Digite os 9 números" required>
@@ -53,7 +53,7 @@
         <input id="password" type="password" autocomplete="one-time-code" maxlength="8" placeholder="Digite a senha" required>
         <button class="button" id="connect" type="submit">Solicitar conexão</button>
       </form>
-      <div class="status" id="status" role="status">Aguardando os dados do outro computador.</div>
+      <div class="status" id="status" role="status">Aguardando os dados de acesso.</div>
       <p class="fine-print">A conexão depende da autorização no computador de destino.</p>
     </article>
   </section>
@@ -68,8 +68,8 @@
     <p class="hint">Somente visualização de tela. Mouse e teclado do computador remoto não são controlados.</p>
   </section>
 
-  <footer>Ratitools Remote · Compartilhamento temporário, com autorização e criptografia em trânsito via HTTPS.</footer>
+  <footer>Ratitools Remote · Compartilhamento temporário, somente visualização e com autorização.</footer>
 </main>
-<script src="/static/viewer.js"></script>
+<script src="/static/viewer.js?v=20261215-remote3"></script>
 </body>
 </html>
