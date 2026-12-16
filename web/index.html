@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#10213d">
   <title>Ratitools Remote | Suporte remoto</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261216-stylefix1">
+  <link rel="stylesheet" href="/static/style.css?v=20261216-remote9">
 </head>
 <body>
 <header>
@@ -53,13 +53,13 @@
     <article class="card host-card">
       <div class="card-icon" aria-hidden="true">▣</div>
       <h2>Meu computador</h2>
-      <p>Defina a senha que será solicitada à pessoa que deseja acessar este computador. Depois, o código de acesso da sua conta será usado para localizar este computador.</p>
+      Opcional: cadastre uma senha para exigir autenticação adicional de quem solicitar acesso. Você também pode compartilhar sem senha. O código da sua conta identifica este computador.
       <div class="access-panel">
         <span class="field-caption">CÓDIGO DE ACESSO</span>
         <div class="access-code" id="myCode" aria-live="polite">Carregando código da conta...</div>
         <span class="field-caption password-caption">SENHA DE ACESSO AO COMPUTADOR</span>
         <div class="password-row">
-          <span class="access-password" id="myPassword">Nenhuma senha cadastrada</span>
+          <span class="access-password" id="myPassword">Nenhuma senha cadastrada (opcional)</span>
         </div>
         <div class="password-actions">
           <button class="copy-button" id="editComputerPassword" type="button">Criar senha</button>
@@ -73,7 +73,7 @@
           <button class="button secondary-action" type="submit">Salvar senha</button>
           <button class="copy-button" id="cancelPasswordEdit" type="button">Cancelar</button>
         </form>
-        <div class="status" id="computerPasswordStatus" role="status">Carregando configuração da senha...</div>
+        <div class="status" id="computerPasswordStatus" role="status">A senha é opcional. Você pode compartilhar a tela sem cadastrá-la.</div>
       </div>
       <button class="button" id="shareScreen" type="button">Compartilhar minha tela</button>
       <div class="status" id="hostStatus" role="status">Nenhum acesso gerado. Clique no botão para começar.</div>
@@ -83,12 +83,12 @@
     <article class="card join-card">
       <div class="card-icon search-icon" aria-hidden="true">⌕</div>
       <h2>Acessar outro computador</h2>
-      <p>Informe o código de acesso e a senha do computador fornecidos pelo proprietário.</p>
+      <p>Informe o código de acesso. A senha só é necessária se o proprietário tiver configurado uma.</p>
       <form id="joinForm">
         <label for="code">Código de acesso</label>
         <input id="code" inputmode="text" autocomplete="off" maxlength="10" placeholder="Ex.: RT76903233" required>
-        <label for="password">Senha de acesso ao computador</label>
-        <input id="password" type="password" autocomplete="one-time-code" maxlength="128" placeholder="Digite a senha" required>
+        <label for="password">Senha de acesso ao computador (se houver)</label>
+        <input id="password" type="password" autocomplete="one-time-code" maxlength="128" placeholder="Deixe vazio se não houver senha">
         <button class="button" id="connect" type="submit">Solicitar conexão</button>
       </form>
       <div class="status" id="status" role="status">Aguardando os dados de acesso.</div>
@@ -109,7 +109,7 @@
   </div>
   <footer>Ratitools Remote · Compartilhamento temporário, somente visualização e com autorização.</footer>
 </main>
-<script src="/static/auth.js?v=20261216-auth6"></script>
-<script src="/static/viewer.js?v=20261216-stylefix1"></script>
+<script src="/static/auth.js?v=20261216-auth7"></script>
+<script src="/static/viewer.js?v=20261216-remote9"></script>
 </body>
 </html>

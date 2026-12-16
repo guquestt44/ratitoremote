@@ -30,8 +30,8 @@ function startHostSession() {
     if (message.type === "session_created") {
       sessionCode = message.code;
       hostGenerating = false;
-      // O código exibido é o código exclusivo da conta (RT + 8 dígitos).
-      $("myCode").textContent = sessionCode;
+      $("myCode").textContent = sessionCode.replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3");
+      $("myPassword").textContent = "Senha configurada na conta";
       $("shareScreen").disabled = false;
       $("shareScreen").textContent = screenStream
         ? "Parar compartilhamento"
@@ -142,8 +142,8 @@ $("shareScreen").addEventListener("click", () => {
     return;
   }
 
-  // O servidor valida se a senha pessoal de acesso ao computador já foi salva.
-  // O seletor de tela continua sendo aberto diretamente no clique do usuário.
+  // O compartilhamento pode ser iniciado mesmo sem senha cadastrada.
+  // Se houver senha, o servidor a exigirá ao computador que solicitar acesso.
   startScreenShare();
   if (!sessionCode || !hostWs || hostWs.readyState !== WebSocket.OPEN) {
     if (hostWs && hostWs.readyState !== WebSocket.CLOSED) {
@@ -153,14 +153,13 @@ $("shareScreen").addEventListener("click", () => {
     hostWs = null;
     sessionCode = null;
     $("myCode").textContent = "Ativando código da conta...";
+    $("myPassword").textContent = "Senha definida por você";
     startHostSession();
   }
 });
 
 $("code").addEventListener("input", event => {
-  const raw = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const digits = raw.replace(/\D/g, "").slice(0, 8);
-  event.target.value = (raw.startsWith("RT") ? "RT" : "RT") + digits;
+  event.target.value = event.target.value.toUpperCase().replace(/[^RT0-9]/g, "").slice(0, 10);
 });
 
 $("joinForm").addEventListener("submit", event => {
@@ -171,8 +170,8 @@ $("joinForm").addEventListener("submit", event => {
 function connectToHost() {
   const code = $("code").value.trim();
   const password = $("password").value;
-  if (!/^RT\d{8}$/i.test(code) || !password || password.length > 128) {
-    setStatus("Informe o código de acesso no formato RT + 8 números e a senha definida pelo proprietário.");
+  if (!/^RT\d{8}$/i.test(code) || password.length > 128) {
+    setStatus("Informe o código de acesso (RT + 8 números). A senha só será necessária se o proprietário tiver configurado uma.");
     return;
   }
   connectButton.disabled = true;

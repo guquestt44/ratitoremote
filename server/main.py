@@ -250,16 +250,13 @@ async def websocket_endpoint(ws: WebSocket):
                 for old_code, old_room in list(rooms.items()):
                     if old_room.get("host") is ws:
                         rooms.pop(old_code, None)
-                if not user.get("computer_password_hash"):
-                    await ws.send_json({"type":"error", "message":"Configure e salve a senha de acesso ao computador na seção Meu computador antes de compartilhar a tela."})
-                    continue
                 code = str(user.get("access_code") or "").upper()
                 if not code:
                     await ws.send_json({"type":"error", "message":"Sua conta ainda não possui código de acesso."})
                     continue
                 rooms.pop(code, None)
                 rooms[code] = {
-                    "password_hash": user["computer_password_hash"],
+                    "password_hash": user.get("computer_password_hash"),
                     "host": ws, "viewer": None, "approved": False,
                     "created_at": time.time(), "attempts": 0,
                     "host_user_id": user['id'], "viewer_user_id": None,
@@ -280,8 +277,13 @@ async def websocket_endpoint(ws: WebSocket):
                 if room["attempts"] > MAX_ATTEMPTS:
                     await ws.send_json({"type": "error", "message": "Limite de tentativas excedido. Gere um novo código."})
                     continue
-                if not pw_ok(str(msg.get("password", "")), room["password_hash"]):
+                saved_password_hash = room.get("password_hash")
+                supplied_password = str(msg.get("password", ""))
+                if saved_password_hash and not pw_ok(supplied_password, saved_password_hash):
                     await ws.send_json({"type": "error", "message": "Senha de acesso ao computador incorreta."})
+                    continue
+                if not saved_password_hash and supplied_password:
+                    await ws.send_json({"type": "error", "message": "Este computador não possui senha configurada. Deixe o campo de senha vazio."})
                     continue
                 code, role = requested_code, "viewer"
                 room["viewer"] = ws

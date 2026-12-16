@@ -41,7 +41,7 @@ async function loadComputerPasswordState(){
      edit.textContent="Criar senha"; del.classList.add("hidden");
      $auth("computerPasswordStatus").textContent="Crie e salve uma senha para permitir o acesso a este computador.";
    }
-   $auth("shareScreen").disabled=!data.has_computer_password;
+   $auth("shareScreen").disabled=false;
  } catch { $auth("computerPasswordStatus").textContent="Não foi possível carregar a configuração da senha."; }
 }
 $auth("editComputerPassword").addEventListener("click",()=>{
@@ -53,16 +53,17 @@ $auth("cancelPasswordEdit").addEventListener("click",()=>{
 });
 $auth("computerPasswordForm").addEventListener("submit",async e=>{
  e.preventDefault();
+ const form = e.currentTarget;
  const password=$auth("computerPassword").value, confirm_password=$auth("computerPasswordConfirm").value;
  const msg=$auth("computerPasswordStatus"); msg.textContent="Salvando senha...";
  try {
    const result=await api("/api/computer/password",{method:"POST",body:JSON.stringify({password,confirm_password})});
-   e.currentTarget.reset(); e.currentTarget.classList.add("hidden");
+   form.reset(); form.classList.add("hidden");
    msg.textContent=result.message; await loadComputerPasswordState();
  } catch(err){msg.textContent=err.message;}
 });
 $auth("deleteComputerPassword").addEventListener("click",async()=>{
- if(!confirm("Excluir a senha de acesso a este computador? O compartilhamento ficará desabilitado até criar outra senha.")) return;
+ if(!confirm("Excluir a senha de acesso a este computador? Depois disso, as próximas conexões poderão ser solicitadas sem senha.")) return;
  try { const result=await api("/api/computer/password",{method:"DELETE"}); $auth("computerPasswordStatus").textContent=result.message; await loadComputerPasswordState(); }
  catch(err){$auth("computerPasswordStatus").textContent=err.message;}
 });
