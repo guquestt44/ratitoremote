@@ -73,8 +73,19 @@ async function loadUsers(){
  const box=$auth("usersTable");
  try{const users=await api("/api/admin/users");
  if(!users.length){box.textContent="Nenhum cadastro recebido ainda.";return;}
- box.innerHTML=`<table class="admin-table"><thead><tr><th>Usuário</th><th>Código de acesso</th><th>Status</th><th>Ações</th></tr></thead><tbody>${users.map(u=>`<tr><td><b>${escapeHtml(u.name)}</b><br>${escapeHtml(u.email)}</td><td><b>${escapeHtml(u.access_code || "—")}</b></td><td>${statusLabel(u.status)}</td><td><div class="admin-actions">${u.role==="admin"?"Administrador":u.status==="approved"?`<button class="block" data-id="${u.id}" data-action="block">Desautorizar</button>`:`<button class="approve" data-id="${u.id}" data-action="approve">Autorizar</button>`}${u.role!=="admin"&&u.status!=="pending"?`<button data-id="${u.id}" data-action="revoke">Pendente</button>`:""}</div></td></tr>`).join("")}</tbody></table>`;
- box.querySelectorAll("button[data-action]").forEach(b=>b.addEventListener("click",async()=>{try{await api(`/api/admin/users/${b.dataset.id}/${b.dataset.action}`,{method:"POST"});loadUsers();}catch(e){alert(e.message);}}));
+ box.innerHTML=`<table class="admin-table"><thead><tr><th>Usuário</th><th>Código de acesso</th><th>Status</th><th>Ações</th></tr></thead><tbody>${users.map(u=>`<tr><td><b>${escapeHtml(u.name)}</b><br>${escapeHtml(u.email)}</td><td><b>${escapeHtml(u.access_code || "—")}</b></td><td>${statusLabel(u.status)}</td><td><div class="admin-actions">${u.role==="admin"?"Administrador":`${u.status==="approved"?`<button class="block" data-id="${u.id}" data-action="block">Desautorizar</button>`:`<button class="approve" data-id="${u.id}" data-action="approve">Autorizar</button>`}${u.status!=="pending"?`<button data-id="${u.id}" data-action="revoke">Pendente</button>`:""}<button class="delete-user" data-id="${u.id}" data-action="delete" data-name="${escapeHtml(u.name)}">Excluir</button>`}</div></td></tr>`).join("")}</tbody></table>`;
+ box.querySelectorAll("button[data-action]").forEach(b=>b.addEventListener("click",async()=>{
+   const id=b.dataset.id, action=b.dataset.action;
+   if(action==="delete") {
+     const name=b.dataset.name || "este usuário";
+     if(!confirm(`Tem certeza que deseja excluir permanentemente a conta de ${name}? O acesso e as sessões dessa conta serão encerrados. Esta ação não pode ser desfeita.`)) return;
+     try{await api(`/api/admin/users/${id}`,{method:"DELETE"});await loadUsers();}
+     catch(e){alert(e.message);}
+     return;
+   }
+   try{await api(`/api/admin/users/${id}/${action}`,{method:"POST"});await loadUsers();}
+   catch(e){alert(e.message);}
+ }));
  }catch(e){box.textContent=e.message;}
 }
 function statusLabel(s){return ({pending:"Pendente",approved:"Autorizado",blocked:"Bloqueado"})[s]||s;}

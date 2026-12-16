@@ -206,6 +206,34 @@ async def admin_action(user_id: int, action: str, request: Request):
     return {"ok":True,"status":status}
 
 
+@app.delete("/api/admin/users/{user_id}")
+async def delete_admin_user(user_id: int, request: Request):
+    """Remove definitivamente uma conta comum e encerra suas sessões."""
+    admin = require_user(request, True)
+    with db() as c:
+        target = c.execute("SELECT id,name,role FROM users WHERE id=?", (user_id,)).fetchone()
+        if not target:
+            raise HTTPException(404, "Usuário não encontrado.")
+        if target["role"] == "admin" or target["id"] == admin["id"]:
+            raise HTTPException(403, "Não é permitido excluir uma conta administrativa.")
+        # Remove primeiro as sessões autenticadas e depois a conta.
+        c.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+        c.execute("DELETE FROM users WHERE id=?", (user_id,))
+
+    # Encerra imediatamente qualquer compartilhamento associado à conta excluída.
+    for room_code, room in list(rooms.items()):
+        if room.get("host_user_id") == user_id or room.get("viewer_user_id") == user_id:
+            for peer in (room.get("host"), room.get("viewer")):
+                if peer:
+                    try:
+                        await peer.send_json({"type": "session_closed", "message": "A conta foi excluída pelo administrador."})
+                    except Exception:
+                        pass
+            rooms.pop(room_code, None)
+
+    return {"ok": True, "message": "Conta excluída com sucesso."}
+
+
 def new_code() -> str:
     while True:
         code = "".join(secrets.choice(string.digits) for _ in range(9))

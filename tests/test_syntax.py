@@ -51,3 +51,14 @@ def test_registration_and_admin_routes_exist():
     assert 'id="registerForm"' in html
     assert 'id="adminPanel"' in html
     assert "current_user_from_token(ws.cookies.get(COOKIE_NAME))" in server
+
+
+def test_admin_can_delete_regular_user_only():
+    server = Path("server/main.py").read_text(encoding="utf-8")
+    js = Path("web/auth.js").read_text(encoding="utf-8")
+    assert '@app.delete("/api/admin/users/{user_id}")' in server
+    assert 'DELETE FROM sessions WHERE user_id=?' in server
+    assert 'DELETE FROM users WHERE id=?' in server
+    assert 'Não é permitido excluir uma conta administrativa.' in server
+    assert 'data-action="delete"' in js
+    assert 'method:"DELETE"' in js
