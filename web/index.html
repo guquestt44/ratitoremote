@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#10213d">
   <title>Ratitools Remote | Suporte remoto</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261216-deleteuser1">
+  <link rel="stylesheet" href="/static/style.css?v=20261216-brand1">
 </head>
 <body>
 <header>
   <a class="brand" href="/" aria-label="Ratitools Remote">
-    <span class="mark">R</span><span>ratitools <b>remote</b></span>
+    <img src="/static/ratitools-logo.webp?v=20261216-brand1" alt="Ratitools" class="brand-logo">
   </a>
   <span class="secure"><span class="secure-dot"></span> Conexão com autorização</span>
 </header>
@@ -26,7 +26,7 @@
     <div id="authForms" class="auth-grid">
       <form id="loginForm" class="card">
         <h2>Entrar na minha conta</h2><p>Acesso disponível para usuários autorizados.</p>
-        <label>Código de acesso (administrador também pode usar o e-mail cadastrado)</label><input name="identifier" autocomplete="username" required>
+        <label>Código de acesso ou e-mail cadastrado</label><input name="identifier" autocomplete="username" required>
         <label>Senha</label><input name="password" type="password" autocomplete="current-password" required>
         <button class="button" type="submit">Entrar</button><div class="status" id="loginMessage" role="status"></div>
       </form>
@@ -109,7 +109,7 @@
   </div>
   <footer>Ratitools Remote · Compartilhamento temporário, somente visualização e com autorização.</footer>
 </main>
-<script src="/static/auth.js?v=20261216-deleteuser1"></script>
+<script src="/static/auth.js?v=20261216-login-register-fix2"></script>
 <script src="/static/viewer.js?v=20261216-deleteuser1"></script>
 </body>
 </html>

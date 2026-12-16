@@ -23,8 +23,16 @@ $auth("loginForm").addEventListener("submit",async e=>{
  catch(err){msg.textContent=err.message;}
 });
 $auth("registerForm").addEventListener("submit",async e=>{
- e.preventDefault(); const f=new FormData(e.currentTarget); const msg=$auth("registerMessage"); msg.textContent="Enviando cadastro...";
- try{const result=await api("/api/register",{method:"POST",body:JSON.stringify(Object.fromEntries(f))}); msg.textContent=`${result.message} Seu código de acesso é ${result.access_code}. Guarde-o para entrar depois da aprovação.`; e.currentTarget.reset();}
+ e.preventDefault();
+ const form=e.currentTarget;
+ const f=new FormData(form);
+ const msg=$auth("registerMessage");
+ msg.textContent="Enviando cadastro...";
+ try{
+   const result=await api("/api/register",{method:"POST",body:JSON.stringify(Object.fromEntries(f))});
+   if(form && typeof form.reset==="function") form.reset();
+   msg.textContent=`Usuário Cadastrado com Sucesso! Seu código de acesso é ${result.access_code}. Guarde-o. Seu cadastro está aguardando a aprovação do administrador.`;
+ }
  catch(err){msg.textContent=err.message;}
 });
 async function loadComputerPasswordState(){
@@ -49,7 +57,8 @@ $auth("editComputerPassword").addEventListener("click",()=>{
  $auth("computerPassword").focus();
 });
 $auth("cancelPasswordEdit").addEventListener("click",()=>{
- $auth("computerPasswordForm").classList.add("hidden"); $auth("computerPasswordForm").reset();
+ const form=$auth("computerPasswordForm");
+ if(form){form.classList.add("hidden");if(typeof form.reset==="function") form.reset();}
 });
 $auth("computerPasswordForm").addEventListener("submit",async e=>{
  e.preventDefault();
@@ -58,8 +67,10 @@ $auth("computerPasswordForm").addEventListener("submit",async e=>{
  const msg=$auth("computerPasswordStatus"); msg.textContent="Salvando senha...";
  try {
    const result=await api("/api/computer/password",{method:"POST",body:JSON.stringify({password,confirm_password})});
-   form.reset(); form.classList.add("hidden");
-   msg.textContent=result.message; await loadComputerPasswordState();
+   if(form && typeof form.reset==="function") form.reset();
+   if(form) form.classList.add("hidden");
+   await loadComputerPasswordState();
+   msg.textContent=result.message || "Senha salva com sucesso!";
  } catch(err){msg.textContent=err.message;}
 });
 $auth("deleteComputerPassword").addEventListener("click",async()=>{

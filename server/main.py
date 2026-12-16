@@ -116,15 +116,22 @@ async def register(payload: dict):
 
 @app.post("/api/login")
 async def login(payload: dict):
-    identifier=str(payload.get('identifier', payload.get('email',''))).strip()
-    password=str(payload.get('password',''))
+    # Aceita o código permanente (RT + 8 dígitos) ou o e-mail cadastrado.
+    # Também normaliza espaços/hífens e aceita os 8 dígitos sem o prefixo RT.
+    raw_identifier = str(payload.get('identifier', payload.get('email', ''))).strip()
+    identifier = ''.join(raw_identifier.split()).upper().replace('-', '')
+    if identifier.isdigit() and len(identifier) == 8:
+        identifier = 'RT' + identifier
+    password = str(payload.get('password', ''))
     with db() as c:
-        user=c.execute("SELECT * FROM users WHERE access_code=?", (identifier.upper(),)).fetchone()
-        # Compatibilidade para o administrador principal entrar com o e-mail configurado.
-        if not user and identifier.lower()==ADMIN_EMAIL:
-            user=c.execute("SELECT * FROM users WHERE email=? AND role='admin'", (identifier.lower(),)).fetchone()
-    if not user or not pw_ok(password,user['password_hash']): raise HTTPException(401,"Código de acesso ou senha incorretos.")
-    if user['status'] != 'approved': raise HTTPException(403,"Sua conta ainda não foi autorizada ou está bloqueada.")
+        user = c.execute("SELECT * FROM users WHERE upper(access_code)=?", (identifier,)).fetchone()
+        # Permite também o e-mail cadastrado para evitar confusão entre código e usuário.
+        if not user and '@' in identifier:
+            user = c.execute("SELECT * FROM users WHERE lower(email)=?", (identifier.lower(),)).fetchone()
+    if not user or not pw_ok(password, user['password_hash']):
+        raise HTTPException(401, "Código de acesso/e-mail ou senha incorretos. Confira se está usando a senha criada no cadastro, não a senha do computador.")
+    if user['status'] != 'approved':
+        raise HTTPException(403, "Sua conta ainda não foi autorizada ou está bloqueada. Peça ao administrador para verificar o status.")
     token=secrets.token_urlsafe(40); digest=hashlib.sha256(token.encode()).hexdigest()
     with db() as c: c.execute("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)",(digest,user['id'],time.time()+60*60*24*7))
     response=JSONResponse({"name":user['name'],"role":user['role'],"access_code":user['access_code']})
