@@ -76,3 +76,10 @@ def test_admin_can_reset_regular_user_password_safely():
     assert 'Protegida' in js
     assert 'id="resetPasswordForm"' in html
     assert 'id="adminNewPassword"' in html
+
+
+def test_admin_list_is_first_and_no_pending_action_button():
+    server = Path("server/main.py").read_text(encoding="utf-8")
+    js = Path("web/auth.js").read_text(encoding="utf-8")
+    assert "ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, created_at DESC" in server
+    assert 'data-action="revoke">Pendente</button>' not in js

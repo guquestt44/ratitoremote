@@ -188,7 +188,7 @@ async def me(request: Request):
 @app.get("/api/admin/users")
 async def admin_users(request: Request):
     require_user(request,True)
-    with db() as c: rows=c.execute("SELECT id,name,email,access_code,status,role,created_at FROM users ORDER BY created_at DESC").fetchall()
+    with db() as c: rows=c.execute("SELECT id,name,email,access_code,status,role,created_at FROM users ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, created_at DESC").fetchall()
     return [dict(r) for r in rows]
 
 @app.post("/api/admin/users/{user_id}/password")
