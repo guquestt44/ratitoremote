@@ -152,6 +152,20 @@ async def save_computer_password(payload: dict, request: Request):
             rooms.pop(room_code, None)
     return {"ok": True, "message": "Senha de acesso ao computador salva com sucesso."}
 
+@app.delete("/api/computer/password")
+async def delete_computer_password(request: Request):
+    user = require_user(request)
+    with db() as c:
+        c.execute("UPDATE users SET computer_password_hash=NULL WHERE id=?", (user["id"],))
+    for room_code, room in list(rooms.items()):
+        if room.get("host_user_id") == user["id"]:
+            for peer in (room.get("host"), room.get("viewer")):
+                if peer:
+                    try: await peer.send_json({"type":"session_closed", "message":"A senha do computador foi excluída."})
+                    except Exception: pass
+            rooms.pop(room_code, None)
+    return {"ok": True, "message": "Senha do computador excluída. Crie outra para compartilhar a tela."}
+
 @app.post("/api/logout")
 async def logout(request: Request):
     token=request.cookies.get(COOKIE_NAME)

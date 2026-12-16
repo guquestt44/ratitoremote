@@ -19,7 +19,7 @@ function startHostSession() {
   hostGenerating = true;
   $("shareScreen").disabled = true;
   $("shareScreen").textContent = "Gerando acesso...";
-  setHostStatus("Conectando ao servidor e criando os dados temporários desta sessão...");
+  setHostStatus("Conectando ao servidor e ativando seu código de acesso...");
 
   hostWs = new WebSocket(wsUrl());
   hostWs.onopen = () => {
@@ -37,7 +37,7 @@ function startHostSession() {
       $("shareScreen").textContent = screenStream
         ? "Parar compartilhamento"
         : "Compartilhar minha tela";
-      setHostStatus("Código de acesso pronto. Compartilhe seu código de acesso e a senha que você configurou em Meu computador.");
+      setHostStatus("Código de acesso ativo. Compartilhe o código exibido e a senha cadastrada.");
     } else if (message.type === "approval_request") {
       const accepted = Boolean(screenStream) && window.confirm("Outro computador deseja visualizar sua tela. Você autoriza esta conexão?");
       if (!screenStream) setHostStatus("Compartilhe sua tela antes de autorizar uma conexão.");
@@ -153,24 +153,10 @@ $("shareScreen").addEventListener("click", () => {
     }
     hostWs = null;
     sessionCode = null;
-    $("myCode").textContent = "Gerando código...";
+    $("myCode").textContent = "Ativando código da conta...";
     $("myPassword").textContent = "Senha definida por você";
     $("copyCredentials").disabled = true;
     startHostSession();
-  }
-});
-
-$("copyCredentials").addEventListener("click", async () => {
-  if (!sessionCode) return;
-  const password = $("computerPassword").value;
-  if (!password) { setHostStatus("Para copiar os dados, informe novamente a senha no campo de configuração da seção Meu computador."); return; }
-  const credentials = `Código de acesso: ${sessionCode}\nSenha de acesso ao computador: ${password}`;
-  try {
-    await navigator.clipboard.writeText(credentials);
-    $("copyCredentials").textContent = "Copiado!";
-    setTimeout(() => $("copyCredentials").textContent = "Copiar", 1800);
-  } catch (_) {
-    setHostStatus("Não foi possível copiar automaticamente. Selecione os dados para copiá-los.");
   }
 });
 

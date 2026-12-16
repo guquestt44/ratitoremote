@@ -9,6 +9,7 @@ function showLoggedIn(user){
   $auth("authForms").classList.add("hidden"); $auth("accountBar").classList.remove("hidden");
   $auth("welcomeUser").textContent=`Olá, ${user.name} · ${user.role === "admin" ? "Administrador" : "Usuário autorizado"}`;
   $auth("remoteApp").classList.remove("hidden");
+  $auth("myCode").textContent = user.access_code || "Código não disponível";
   loadComputerPasswordState();
   if(user.role === "admin"){ $auth("adminPanel").classList.remove("hidden"); loadUsers(); }
 }
@@ -27,13 +28,43 @@ $auth("registerForm").addEventListener("submit",async e=>{
  catch(err){msg.textContent=err.message;}
 });
 async function loadComputerPasswordState(){
- try { const data=await api("/api/me"); $auth("computerPasswordStatus").textContent=data.has_computer_password ? "Senha de acesso ao computador já configurada. Para alterá-la, informe a nova senha nos dois campos." : "Ainda não há senha configurada. Crie uma senha para permitir o acesso ao computador."; const share=$auth("shareScreen"); if(share) share.disabled=false; }
- catch { $auth("computerPasswordStatus").textContent="Não foi possível carregar a configuração da senha."; }
+ try {
+   const data=await api("/api/me");
+   $auth("myCode").textContent=data.access_code || "Código não disponível";
+   const form=$auth("computerPasswordForm"), edit=$auth("editComputerPassword"), del=$auth("deleteComputerPassword");
+   if(data.has_computer_password){
+     $auth("myPassword").textContent="Senha cadastrada";
+     edit.textContent="Editar senha"; del.classList.remove("hidden");
+     $auth("computerPasswordStatus").textContent="Sua senha está salva e será solicitada para acessar este computador.";
+   } else {
+     $auth("myPassword").textContent="Nenhuma senha cadastrada";
+     edit.textContent="Criar senha"; del.classList.add("hidden");
+     $auth("computerPasswordStatus").textContent="Crie e salve uma senha para permitir o acesso a este computador.";
+   }
+   $auth("shareScreen").disabled=!data.has_computer_password;
+ } catch { $auth("computerPasswordStatus").textContent="Não foi possível carregar a configuração da senha."; }
 }
+$auth("editComputerPassword").addEventListener("click",()=>{
+ $auth("computerPasswordForm").classList.remove("hidden");
+ $auth("computerPassword").focus();
+});
+$auth("cancelPasswordEdit").addEventListener("click",()=>{
+ $auth("computerPasswordForm").classList.add("hidden"); $auth("computerPasswordForm").reset();
+});
 $auth("computerPasswordForm").addEventListener("submit",async e=>{
- e.preventDefault(); const password=$auth("computerPassword").value; const confirm_password=$auth("computerPasswordConfirm").value; const msg=$auth("computerPasswordStatus"); msg.textContent="Salvando senha do computador...";
- try { const result=await api("/api/computer/password",{method:"POST",body:JSON.stringify({password,confirm_password})}); msg.textContent=result.message; e.currentTarget.reset(); $auth("shareScreen").disabled=false; if(window.refreshComputerPasswordState) await window.refreshComputerPasswordState(); }
- catch(err){msg.textContent=err.message;}
+ e.preventDefault();
+ const password=$auth("computerPassword").value, confirm_password=$auth("computerPasswordConfirm").value;
+ const msg=$auth("computerPasswordStatus"); msg.textContent="Salvando senha...";
+ try {
+   const result=await api("/api/computer/password",{method:"POST",body:JSON.stringify({password,confirm_password})});
+   e.currentTarget.reset(); e.currentTarget.classList.add("hidden");
+   msg.textContent=result.message; await loadComputerPasswordState();
+ } catch(err){msg.textContent=err.message;}
+});
+$auth("deleteComputerPassword").addEventListener("click",async()=>{
+ if(!confirm("Excluir a senha de acesso a este computador? O compartilhamento ficará desabilitado até criar outra senha.")) return;
+ try { const result=await api("/api/computer/password",{method:"DELETE"}); $auth("computerPasswordStatus").textContent=result.message; await loadComputerPasswordState(); }
+ catch(err){$auth("computerPasswordStatus").textContent=err.message;}
 });
 window.refreshComputerPasswordState=loadComputerPasswordState;
 $auth("logoutButton").addEventListener("click",async()=>{await api("/api/logout",{method:"POST"}); location.reload();});
