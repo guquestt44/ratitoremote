@@ -191,6 +191,41 @@ async def admin_users(request: Request):
     with db() as c: rows=c.execute("SELECT id,name,email,access_code,status,role,created_at FROM users ORDER BY created_at DESC").fetchall()
     return [dict(r) for r in rows]
 
+@app.post("/api/admin/users/{user_id}/password")
+async def admin_reset_user_password(user_id: int, payload: dict, request: Request):
+    """Permite ao administrador definir uma nova senha sem revelar a senha atual."""
+    require_user(request, True)
+    new_password = str(payload.get("password", ""))
+    confirm_password = str(payload.get("confirm_password", ""))
+    if len(new_password) < 10 or len(new_password) > 128:
+        raise HTTPException(400, "A nova senha deve ter entre 10 e 128 caracteres.")
+    if new_password != confirm_password:
+        raise HTTPException(400, "A confirmação da nova senha não confere.")
+
+    with db() as c:
+        target = c.execute("SELECT id, role FROM users WHERE id=?", (user_id,)).fetchone()
+        if not target:
+            raise HTTPException(404, "Usuário não encontrado.")
+        if target["role"] == "admin":
+            raise HTTPException(403, "A redefinição por esta tela está disponível somente para contas comuns.")
+        c.execute("UPDATE users SET password_hash=? WHERE id=?", (pw_hash(new_password), user_id))
+        # A nova senha passa a ser obrigatória no próximo login.
+        c.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+
+    # Encerra compartilhamentos ativos vinculados à conta para aplicar a alteração imediatamente.
+    for room_code, room in list(rooms.items()):
+        if room.get("host_user_id") == user_id or room.get("viewer_user_id") == user_id:
+            for peer in (room.get("host"), room.get("viewer")):
+                if peer:
+                    try:
+                        await peer.send_json({"type": "session_closed", "message": "A senha da conta foi redefinida pelo administrador."})
+                    except Exception:
+                        pass
+            rooms.pop(room_code, None)
+
+    return {"ok": True, "message": "Nova senha definida. O usuário deverá entrar novamente usando a nova senha."}
+
+
 @app.post("/api/admin/users/{user_id}/{action}")
 async def admin_action(user_id: int, action: str, request: Request):
     require_user(request,True)

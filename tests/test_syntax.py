@@ -62,3 +62,17 @@ def test_admin_can_delete_regular_user_only():
     assert 'Não é permitido excluir uma conta administrativa.' in server
     assert 'data-action="delete"' in js
     assert 'method:"DELETE"' in js
+
+
+def test_admin_can_reset_regular_user_password_safely():
+    server = Path("server/main.py").read_text(encoding="utf-8")
+    js = Path("web/auth.js").read_text(encoding="utf-8")
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    assert '@app.post("/api/admin/users/{user_id}/password")' in server
+    assert 'UPDATE users SET password_hash=? WHERE id=?' in server
+    assert 'DELETE FROM sessions WHERE user_id=?' in server
+    assert 'target["role"] == "admin"' in server
+    assert 'data-action="reset-password"' in js
+    assert 'Protegida' in js
+    assert 'id="resetPasswordForm"' in html
+    assert 'id="adminNewPassword"' in html

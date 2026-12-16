@@ -48,6 +48,24 @@
   <section id="adminPanel" class="card hidden admin-panel">
     <h2>Administração de usuários</h2><p>Autorize, bloqueie ou reative cadastros. O bloqueio encerra as sessões do usuário.</p><div id="usersTable">Carregando usuários...</div>
   </section>
+  <div id="resetPasswordModal" class="modal-backdrop hidden" role="presentation">
+    <section class="reset-password-dialog" role="dialog" aria-modal="true" aria-labelledby="resetPasswordTitle">
+      <h2 id="resetPasswordTitle">Redefinir senha do usuário</h2>
+      <p id="resetPasswordUser" class="modal-description"></p>
+      <p class="modal-note">A senha atual não pode ser visualizada. Defina uma nova senha para esta conta. O usuário precisará entrar novamente.</p>
+      <form id="resetPasswordForm">
+        <label for="adminNewPassword">Nova senha</label>
+        <input id="adminNewPassword" type="password" minlength="10" maxlength="128" autocomplete="new-password" required>
+        <label for="adminConfirmPassword">Confirmar nova senha</label>
+        <input id="adminConfirmPassword" type="password" minlength="10" maxlength="128" autocomplete="new-password" required>
+        <div id="resetPasswordMessage" class="status" role="status"></div>
+        <div class="modal-actions">
+          <button class="copy-button" id="cancelResetPassword" type="button">Cancelar</button>
+          <button class="button modal-submit" type="submit">Salvar nova senha</button>
+        </div>
+      </form>
+    </section>
+  </div>
   <div id="remoteApp" class="hidden">
   <section class="cards">
     <article class="card host-card">
@@ -109,7 +127,7 @@
   </div>
   <footer>Ratitools Remote · Compartilhamento temporário, somente visualização e com autorização.</footer>
 </main>
-<script src="/static/auth.js?v=20261216-login-register-fix2"></script>
+<script src="/static/auth.js?v=20261216-admin-reset-password1"></script>
 <script src="/static/viewer.js?v=20261216-deleteuser1"></script>
 </body>
 </html>

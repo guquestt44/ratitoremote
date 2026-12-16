@@ -49,3 +49,15 @@ footer{text-align:center;color:#8993a3;font-size:12px;padding:42px 15px}
 .account-code{display:inline-block;margin-left:12px;padding:7px 10px;border:1px solid #b8c8dc;border-radius:8px;font-weight:700;color:inherit;background:rgba(255,255,255,.08)}
 
 .password-panel{max-width:1040px;margin:14px auto;padding:22px}.password-panel form{max-width:560px}.account-bar>div{display:flex;flex-direction:column;gap:8px}.account-code{margin:0;background:#fff;color:var(--navy)}
+
+/* Administração: redefinição segura de senha */
+.password-protected{display:inline-block;padding:5px 8px;border-radius:7px;background:#edf4ff;color:#285d9f;font-size:12px;font-weight:700;white-space:nowrap}
+.admin-actions .reset-password{background:#edf4ff;border-color:#cbdcf4;color:#205fae;font-weight:700}
+.modal-backdrop{position:fixed;inset:0;z-index:1000;background:rgba(13,27,48,.58);display:flex;align-items:center;justify-content:center;padding:18px}
+.reset-password-dialog{width:min(100%,460px);background:#fff;border-radius:16px;padding:25px;box-shadow:0 22px 70px #07162d40}
+.reset-password-dialog h2{margin:0 0 8px}
+.modal-description{font-weight:700;color:var(--navy);margin:0 0 8px}
+.modal-note{font-size:13px;line-height:1.55;color:var(--muted);margin:0 0 12px}
+.modal-actions{display:flex;gap:10px;justify-content:flex-end;align-items:center;margin-top:16px}
+.modal-actions .modal-submit{width:auto;margin:0}
+@media(max-width:700px){.reset-password-dialog{padding:20px}.admin-panel{overflow-x:auto}.admin-table{min-width:700px}}

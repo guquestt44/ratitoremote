@@ -80,13 +80,15 @@ $auth("deleteComputerPassword").addEventListener("click",async()=>{
 });
 window.refreshComputerPasswordState=loadComputerPasswordState;
 $auth("logoutButton").addEventListener("click",async()=>{await api("/api/logout",{method:"POST"}); location.reload();});
+let resetPasswordUserId = null;
 async function loadUsers(){
  const box=$auth("usersTable");
  try{const users=await api("/api/admin/users");
  if(!users.length){box.textContent="Nenhum cadastro recebido ainda.";return;}
- box.innerHTML=`<table class="admin-table"><thead><tr><th>Usuário</th><th>Código de acesso</th><th>Status</th><th>Ações</th></tr></thead><tbody>${users.map(u=>`<tr><td><b>${escapeHtml(u.name)}</b><br>${escapeHtml(u.email)}</td><td><b>${escapeHtml(u.access_code || "—")}</b></td><td>${statusLabel(u.status)}</td><td><div class="admin-actions">${u.role==="admin"?"Administrador":`${u.status==="approved"?`<button class="block" data-id="${u.id}" data-action="block">Desautorizar</button>`:`<button class="approve" data-id="${u.id}" data-action="approve">Autorizar</button>`}${u.status!=="pending"?`<button data-id="${u.id}" data-action="revoke">Pendente</button>`:""}<button class="delete-user" data-id="${u.id}" data-action="delete" data-name="${escapeHtml(u.name)}">Excluir</button>`}</div></td></tr>`).join("")}</tbody></table>`;
+ box.innerHTML=`<table class="admin-table"><thead><tr><th>Usuário</th><th>Código de acesso</th><th>Senha</th><th>Status</th><th>Ações</th></tr></thead><tbody>${users.map(u=>`<tr><td><b>${escapeHtml(u.name)}</b><br>${escapeHtml(u.email)}</td><td><b>${escapeHtml(u.access_code || "—")}</b></td><td><span class="password-protected">Protegida</span></td><td>${statusLabel(u.status)}</td><td><div class="admin-actions">${u.role==="admin"?"Administrador":`<button class="reset-password" data-id="${u.id}" data-name="${escapeHtml(u.name)}" data-action="reset-password">Redefinir senha</button>${u.status==="approved"?`<button class="block" data-id="${u.id}" data-action="block">Desautorizar</button>`:`<button class="approve" data-id="${u.id}" data-action="approve">Autorizar</button>`}${u.status!=="pending"?`<button data-id="${u.id}" data-action="revoke">Pendente</button>`:""}<button class="delete-user" data-id="${u.id}" data-action="delete" data-name="${escapeHtml(u.name)}">Excluir</button>`}</div></td></tr>`).join("")}</tbody></table>`;
  box.querySelectorAll("button[data-action]").forEach(b=>b.addEventListener("click",async()=>{
    const id=b.dataset.id, action=b.dataset.action;
+   if(action==="reset-password") { openResetPassword(id,b.dataset.name); return; }
    if(action==="delete") {
      const name=b.dataset.name || "este usuário";
      if(!confirm(`Tem certeza que deseja excluir permanentemente a conta de ${name}? O acesso e as sessões dessa conta serão encerrados. Esta ação não pode ser desfeita.`)) return;
@@ -99,6 +101,38 @@ async function loadUsers(){
  }));
  }catch(e){box.textContent=e.message;}
 }
+function openResetPassword(userId,userName){
+ resetPasswordUserId=userId;
+ $auth("resetPasswordUser").textContent=`Conta: ${userName || "usuário"}`;
+ $auth("resetPasswordMessage").textContent="";
+ $auth("resetPasswordForm").reset();
+ $auth("resetPasswordModal").classList.remove("hidden");
+ $auth("adminNewPassword").focus();
+}
+function closeResetPassword(){
+ $auth("resetPasswordModal").classList.add("hidden");
+ $auth("resetPasswordForm").reset();
+ resetPasswordUserId=null;
+}
+$auth("cancelResetPassword").addEventListener("click",closeResetPassword);
+$auth("resetPasswordForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ if(!resetPasswordUserId)return;
+ const password=$auth("adminNewPassword").value;
+ const confirm_password=$auth("adminConfirmPassword").value;
+ const msg=$auth("resetPasswordMessage");
+ if(password!==confirm_password){msg.textContent="A confirmação da senha não confere.";return;}
+ msg.textContent="Salvando nova senha...";
+ const submit=$auth("resetPasswordForm").querySelector('button[type="submit"]');
+ submit.disabled=true;
+ try{
+   const result=await api(`/api/admin/users/${resetPasswordUserId}/password`,{method:"POST",body:JSON.stringify({password,confirm_password})});
+   closeResetPassword();
+   alert(result.message || "Nova senha definida com sucesso.");
+   await loadUsers();
+ }catch(err){msg.textContent=err.message;}
+ finally{submit.disabled=false;}
+});
 function statusLabel(s){return ({pending:"Pendente",approved:"Autorizado",blocked:"Bloqueado"})[s]||s;}
 function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 refreshAuth();
