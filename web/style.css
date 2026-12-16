@@ -1,280 +1,52 @@
-const $ = (id) => document.getElementById(id);
-const hostStatus = $("hostStatus");
-const statusEl = $("status");
-const video = $("remoteVideo");
-const viewerPanel = $("viewer");
-const connectButton = $("connect");
-let hostWs = null, viewerWs = null, hostPc = null, viewerPc = null;
-let hostGenerating = false;
-let screenStream = null, sessionCode = null;
-let pendingHostIce = [], pendingViewerIce = [];
+:root{--navy:#10213d;--blue:#287fe5;--blue-dark:#1764c2;--muted:#68768b;--line:#e4eaf2;--green:#239568}
+*{box-sizing:border-box}
+body{margin:0;background:#f5f7fb;color:var(--navy);font-family:Inter,"Segoe UI",Arial,sans-serif}
+header{height:74px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 max(5vw,24px)}
+.brand{font-size:21px;font-weight:800;display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit}
+.brand b{color:var(--blue)}
+.mark{background:linear-gradient(135deg,#2585ef,#174eaa);color:#fff;border-radius:10px;padding:7px 11px}
+.secure{font-size:12px;color:var(--green);display:flex;align-items:center;gap:7px}
+.secure-dot{width:7px;height:7px;background:#2aaf78;border-radius:50%}
+main{padding-bottom:12px}
+.hero{max-width:1040px;margin:58px auto 32px;padding:0 22px}
+.eyebrow{font-size:11px;letter-spacing:2px;color:var(--blue);font-weight:800}
+.hero h1{font-size:clamp(34px,5vw,51px);margin:13px 0 10px;letter-spacing:-1.5px}
+.hero h1 span{color:var(--blue)}
+.hero p{color:var(--muted);max-width:660px;line-height:1.7;margin:0}
+.cards{max-width:1040px;margin:auto;padding:0 22px;display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:stretch}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:27px;box-shadow:0 8px 28px #172b4d0a;min-width:0}
+.card-icon{font-size:27px;color:var(--blue);height:31px}
+h2{font-size:21px;margin:12px 0 8px;letter-spacing:-.3px}
+.card p{color:var(--muted);font-size:14px;line-height:1.65;margin:0 0 18px}
+.access-panel{border:1px solid #e1eaf7;background:#f8faff;border-radius:12px;padding:17px 18px;margin:20px 0 0}
+.field-caption{font-size:10px;letter-spacing:1.3px;color:#73829a;font-weight:800}
+.access-code{font-size:26px;font-weight:800;letter-spacing:2px;margin:8px 0 18px;min-height:32px;color:var(--navy);overflow-wrap:anywhere}
+.password-caption{display:block}
+.password-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:7px}
+.access-password{font-size:20px;letter-spacing:3px;font-weight:800}
+.copy-button{border:1px solid #d6e2f3;background:#fff;color:#286bc0;padding:7px 11px;border-radius:8px;font-weight:700;cursor:pointer}
+.button{border:0;border-radius:10px;background:var(--blue);color:#fff;padding:13px 17px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block;margin-top:17px;width:100%;font-size:14px}
+.button:hover{background:var(--blue-dark)}
+.button:disabled,.copy-button:disabled{opacity:.5;cursor:not-allowed}
+label{display:block;font-size:12px;font-weight:700;margin:17px 0 7px}
+input{width:100%;border:1px solid #d9e1ec;border-radius:9px;padding:13px;font-size:15px;outline-color:var(--blue);background:#fff;color:var(--navy)}
+.status{font-size:13px;color:var(--muted);margin-top:14px;min-height:20px;line-height:1.5}
+.fine-print{font-size:12px!important;margin:13px 0 0!important;color:#8490a1!important}
+.viewer{max-width:996px;margin:26px auto;background:#101827;padding:14px;border-radius:14px;color:#fff}
+.viewerbar{display:flex;gap:10px;align-items:center;padding:5px 4px 14px;flex-wrap:wrap}
+.viewerbar b{margin-right:auto}
+.small{background:#34445d;color:#fff;border:0;border-radius:7px;padding:9px 12px;cursor:pointer}
+.danger{background:#9b3030}
+video{display:block;width:100%;max-height:72vh;background:#05080d;border-radius:8px}
+.hint{color:#c0cada;font-size:12px;margin:12px 3px 2px}
+.hidden{display:none}
+footer{text-align:center;color:#8993a3;font-size:12px;padding:42px 15px}
+@media(max-width:700px){header{height:66px;padding:0 17px}.brand{font-size:18px}.secure{font-size:10px}.hero{margin:38px auto 25px}.cards{grid-template-columns:1fr;gap:16px}.card{padding:22px}.access-code{font-size:24px}.viewer{margin:20px 12px}.viewerbar b{width:100%}footer{padding:30px 20px}}
 
-const setHostStatus = (message) => hostStatus.textContent = message;
-const setStatus = (message) => statusEl.textContent = message;
-const wsUrl = () => `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws`;
-const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+.secondary-action{background:#eaf2ff;color:#2166bd;margin-top:10px}.secondary-action:hover{background:#dceaff;color:#174eaa}
 
-function startHostSession() {
-  if (hostGenerating) return;
-  hostGenerating = true;
-  $("shareScreen").disabled = true;
-  $("shareScreen").textContent = "Gerando acesso...";
-  setHostStatus("Conectando ao servidor e ativando seu código de acesso...");
+.auth-card{max-width:1040px;margin:0 auto;padding:0 22px}.auth-grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}.account-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#eaf2ff;border-radius:10px;padding:12px 16px;margin:16px 0}.admin-panel{max-width:996px;margin:18px auto}.admin-table{width:100%;border-collapse:collapse;font-size:13px}.admin-table th,.admin-table td{padding:11px 8px;border-bottom:1px solid var(--line);text-align:left}.admin-actions{display:flex;gap:6px;flex-wrap:wrap}.admin-actions button{border:1px solid #d4deeb;background:#fff;border-radius:7px;padding:7px 9px;cursor:pointer}.admin-actions .approve{color:#16845c}.admin-actions .block{color:#a52e36}.hidden{display:none!important}@media(max-width:700px){.auth-grid{grid-template-columns:1fr}.admin-panel{margin:16px 12px}.admin-table{font-size:11px}.admin-table th,.admin-table td{padding:8px 4px}}
 
-  hostWs = new WebSocket(wsUrl());
-  hostWs.onopen = () => {
-    hostWs.send(JSON.stringify({ type: "host_register" }));
-  };
-  hostWs.onmessage = async (event) => {
-    const message = JSON.parse(event.data);
-    if (message.type === "session_created") {
-      sessionCode = message.code;
-      hostGenerating = false;
-      $("myCode").textContent = sessionCode.replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3");
-      $("myPassword").textContent = "Senha definida pelo proprietário";
-      $("copyCredentials").disabled = false;
-      $("shareScreen").disabled = false;
-      $("shareScreen").textContent = screenStream
-        ? "Parar compartilhamento"
-        : "Compartilhar minha tela";
-      setHostStatus("Código de acesso ativo. Compartilhe o código exibido e a senha cadastrada.");
-    } else if (message.type === "approval_request") {
-      const accepted = Boolean(screenStream) && window.confirm("Outro computador deseja visualizar sua tela. Você autoriza esta conexão?");
-      if (!screenStream) setHostStatus("Compartilhe sua tela antes de autorizar uma conexão.");
-      hostWs.send(JSON.stringify({ type: "approval", approved: accepted }));
-      setHostStatus(accepted ? "Conexão autorizada. Preparando a transmissão da tela..." : "Solicitação recusada. Aguardando outra conexão.");
-    } else if (message.type === "offer") {
-      await answerViewerOffer(message.description);
-    } else if (message.type === "ice" && message.candidate) {
-      try {
-        if (hostPc?.remoteDescription) await hostPc.addIceCandidate(message.candidate);
-        else pendingHostIce.push(message.candidate);
-      } catch (_) {}
-    } else if (message.type === "session_closed") {
-      stopHostPeer();
-      setHostStatus("A conexão foi encerrada. Gere um novo acesso para iniciar outra sessão.");
-    } else if (message.type === "error") {
-      setHostStatus(message.message || "O servidor não conseguiu gerar o acesso.");
-      hostGenerating = false;
-      $("shareScreen").disabled = false;
-      $("shareScreen").textContent = "Compartilhar minha tela";
-    }
-  };
-  hostWs.onerror = () => {
-    setHostStatus("Falha ao conectar ao servidor. Confira se o deploy foi atualizado e tente novamente.");
-    hostGenerating = false;
-    $("shareScreen").disabled = false;
-    $("shareScreen").textContent = "Tentar novamente";
-  };
-  hostWs.onclose = () => {
-    if (hostGenerating) {
-      hostGenerating = false;
-      setHostStatus("O servidor encerrou a conexão antes de gerar seus dados. Tente novamente.");
-      $("shareScreen").disabled = false;
-      $("shareScreen").textContent = "Tentar novamente";
-    }
-  };
-}
+.account-code{display:inline-block;margin-left:12px;padding:7px 10px;border:1px solid #b8c8dc;border-radius:8px;font-weight:700;color:inherit;background:rgba(255,255,255,.08)}
 
-async function answerViewerOffer(description) {
-  if (!screenStream) {
-    setHostStatus("A tela não está sendo compartilhada. Inicie o compartilhamento antes de aceitar uma conexão.");
-    hostWs.send(JSON.stringify({ type: "approval", approved: false }));
-    return;
-  }
-  stopHostPeer();
-  hostPc = new RTCPeerConnection(rtcConfig);
-  screenStream.getTracks().forEach(track => hostPc.addTrack(track, screenStream));
-  hostPc.onicecandidate = event => {
-    if (event.candidate && hostWs?.readyState === WebSocket.OPEN) {
-      hostWs.send(JSON.stringify({ type: "ice", candidate: event.candidate }));
-    }
-  };
-  await hostPc.setRemoteDescription(description);
-  for (const candidate of pendingHostIce) {
-    try { await hostPc.addIceCandidate(candidate); } catch (_) {}
-  }
-  pendingHostIce = [];
-  const answer = await hostPc.createAnswer();
-  await hostPc.setLocalDescription(answer);
-  hostWs.send(JSON.stringify({ type: "answer", description: hostPc.localDescription }));
-  hostPc.onconnectionstatechange = () => {
-    if (hostPc?.connectionState === "connected") setHostStatus("Sua tela está sendo visualizada. Você pode parar quando quiser.");
-    if (["failed", "disconnected", "closed"].includes(hostPc?.connectionState)) setHostStatus("A visualização foi interrompida.");
-  };
-}
-
-async function startScreenShare() {
-  if (!navigator.mediaDevices?.getDisplayMedia) {
-    setHostStatus("Este navegador não oferece compartilhamento de tela. Use uma versão atual do Chrome ou Edge em HTTPS.");
-    return;
-  }
-  try {
-    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-    $("shareScreen").textContent = "Parar compartilhamento";
-    $("shareScreen").classList.add("stop-share");
-    setHostStatus("Tela compartilhada. Aguardando conexão de outro computador.");
-    screenStream.getVideoTracks()[0].addEventListener("ended", () => {
-      stopScreenShare();
-      setHostStatus("Compartilhamento de tela encerrado.");
-    });
-  } catch (error) {
-    if (error.name !== "NotAllowedError") setHostStatus("Não foi possível iniciar o compartilhamento da tela.");
-    else setHostStatus("Compartilhamento cancelado. Seus dados de acesso continuam disponíveis.");
-  }
-}
-
-function stopHostPeer() {
-  if (hostPc) { hostPc.close(); hostPc = null; }
-  pendingHostIce = [];
-}
-function stopScreenShare() {
-  stopHostPeer();
-  screenStream?.getTracks().forEach(track => track.stop());
-  screenStream = null;
-  $("shareScreen").textContent = "Compartilhar minha tela";
-  $("shareScreen").classList.remove("stop-share");
-}
-$("shareScreen").addEventListener("click", () => {
-  if (screenStream) {
-    stopScreenShare();
-    setHostStatus("Compartilhamento interrompido. Seus dados de acesso continuam ativos.");
-    $("shareScreen").textContent = "Compartilhar minha tela";
-    return;
-  }
-
-  // O servidor valida se a senha pessoal de acesso ao computador já foi salva.
-  // O seletor de tela continua sendo aberto diretamente no clique do usuário.
-  startScreenShare();
-  if (!sessionCode || !hostWs || hostWs.readyState !== WebSocket.OPEN) {
-    if (hostWs && hostWs.readyState !== WebSocket.CLOSED) {
-      hostWs.onclose = null;
-      hostWs.close();
-    }
-    hostWs = null;
-    sessionCode = null;
-    $("myCode").textContent = "Ativando código da conta...";
-    $("myPassword").textContent = "Senha definida por você";
-    $("copyCredentials").disabled = true;
-    startHostSession();
-  }
-});
-
-$("code").addEventListener("input", event => {
-  event.target.value = event.target.value.toUpperCase().replace(/[^RT0-9]/g, "").slice(0, 10);
-});
-
-$("joinForm").addEventListener("submit", event => {
-  event.preventDefault();
-  connectToHost();
-});
-
-function connectToHost() {
-  const code = $("code").value.trim();
-  const password = $("password").value;
-  if (!/^\d{9}$/.test(code) || !password || password.length > 128) {
-    setStatus("Informe o código de acesso (RT + 8 números) e a senha definida pelo proprietário.");
-    return;
-  }
-  connectButton.disabled = true;
-  setStatus("Solicitando autorização no computador de destino...");
-  viewerWs = new WebSocket(wsUrl());
-  viewerWs.onopen = () => viewerWs.send(JSON.stringify({ type: "join_request", code, password }));
-  viewerWs.onmessage = async event => {
-    const message = JSON.parse(event.data);
-    if (message.type === "error") {
-      setStatus(message.message);
-      resetViewer();
-    } else if (message.type === "waiting_approval") {
-      setStatus("Solicitação enviada. Aguardando autorização no outro computador...");
-    } else if (message.type === "approval_result" && !message.approved) {
-      setStatus("A conexão foi recusada no computador de destino.");
-      resetViewer();
-    } else if (message.type === "approval_result" && message.approved) {
-      setStatus("Autorizado. Estabelecendo conexão para visualizar a tela...");
-      await createViewerOffer();
-    } else if (message.type === "answer" && viewerPc) {
-      await viewerPc.setRemoteDescription(message.description);
-      for (const candidate of pendingViewerIce) {
-        try { await viewerPc.addIceCandidate(candidate); } catch (_) {}
-      }
-      pendingViewerIce = [];
-    } else if (message.type === "ice" && message.candidate && viewerPc) {
-      try {
-        if (viewerPc.remoteDescription) await viewerPc.addIceCandidate(message.candidate);
-        else pendingViewerIce.push(message.candidate);
-      } catch (_) {}
-    } else if (message.type === "session_closed") {
-      setStatus("O computador de destino encerrou a sessão.");
-      resetViewer();
-    }
-  };
-  viewerWs.onerror = () => { setStatus("Não foi possível conectar ao servidor."); resetViewer(); };
-  viewerWs.onclose = () => {
-    if (viewerPc) resetViewer();
-  };
-}
-
-async function createViewerOffer() {
-  viewerPc = new RTCPeerConnection(rtcConfig);
-  // A oferta precisa anunciar explicitamente que este navegador receberá vídeo.
-  // Sem transceiver recvonly, a oferta pode sair sem seção de mídia e o host
-  // não consegue devolver a transmissão, mesmo após a autorização.
-  viewerPc.addTransceiver("video", { direction: "recvonly" });
-  viewerPc.ontrack = async event => {
-    const stream = event.streams && event.streams[0]
-      ? event.streams[0]
-      : new MediaStream([event.track]);
-    video.srcObject = stream;
-    video.muted = true;
-    viewerPanel.classList.remove("hidden");
-    try { await video.play(); } catch (_) {
-      setStatus("Vídeo recebido. Se a reprodução não iniciar, clique no vídeo para reproduzir.");
-    }
-    setStatus("Conectado. Você está visualizando a tela remotamente.");
-  };
-  viewerPc.onicecandidate = event => {
-    if (event.candidate && viewerWs?.readyState === WebSocket.OPEN) {
-      viewerWs.send(JSON.stringify({ type: "ice", candidate: event.candidate }));
-    }
-  };
-  viewerPc.onconnectionstatechange = () => {
-    const state = viewerPc?.connectionState;
-    if (state === "connecting") setStatus("Negociando vídeo entre os computadores...");
-    if (state === "connected") setStatus("Conexão estabelecida. Aguardando imagem da tela...");
-    if (state === "failed") {
-      setStatus("Não foi possível estabelecer a rota de vídeo. A rede pode exigir um servidor TURN; tente novamente em outra rede.");
-      resetViewer();
-    }
-    if (state === "disconnected") {
-      setStatus("A conexão de vídeo foi perdida. Verifique a rede dos dois computadores.");
-    }
-  };
-  try {
-    const offer = await viewerPc.createOffer();
-    await viewerPc.setLocalDescription(offer);
-    if (viewerWs?.readyState !== WebSocket.OPEN) throw new Error("Sinalização encerrada");
-    viewerWs.send(JSON.stringify({ type: "offer", description: viewerPc.localDescription }));
-    setStatus("Oferta de vídeo enviada. Aguardando resposta do computador de destino...");
-  } catch (error) {
-    setStatus("Falha ao iniciar a negociação de vídeo: " + error.message);
-    resetViewer();
-  }
-}
-
-function resetViewer() {
-  if (viewerPc) { viewerPc.close(); viewerPc = null; }
-  pendingViewerIce = [];
-  if (viewerWs) { const socket = viewerWs; viewerWs = null; if (socket.readyState === WebSocket.OPEN) socket.close(); }
-  video.srcObject = null;
-  viewerPanel.classList.add("hidden");
-  connectButton.disabled = false;
-}
-$("disconnect").addEventListener("click", () => {
-  viewerWs?.send(JSON.stringify({ type: "close_session" }));
-  resetViewer();
-  setStatus("Você se desconectou.");
-});
-$("fullscreen").addEventListener("click", () => video.requestFullscreen?.());
-
-// No mouse, keyboard, clipboard, or remote-control data channel is created.
+.password-panel{max-width:1040px;margin:14px auto;padding:22px}.password-panel form{max-width:560px}.account-bar>div{display:flex;flex-direction:column;gap:8px}.account-code{margin:0;background:#fff;color:var(--navy)}

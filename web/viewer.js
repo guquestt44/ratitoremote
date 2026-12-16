@@ -30,9 +30,8 @@ function startHostSession() {
     if (message.type === "session_created") {
       sessionCode = message.code;
       hostGenerating = false;
-      $("myCode").textContent = sessionCode.replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3");
-      $("myPassword").textContent = "Senha definida pelo proprietário";
-      $("copyCredentials").disabled = false;
+      // O código exibido é o código exclusivo da conta (RT + 8 dígitos).
+      $("myCode").textContent = sessionCode;
       $("shareScreen").disabled = false;
       $("shareScreen").textContent = screenStream
         ? "Parar compartilhamento"
@@ -154,14 +153,14 @@ $("shareScreen").addEventListener("click", () => {
     hostWs = null;
     sessionCode = null;
     $("myCode").textContent = "Ativando código da conta...";
-    $("myPassword").textContent = "Senha definida por você";
-    $("copyCredentials").disabled = true;
     startHostSession();
   }
 });
 
 $("code").addEventListener("input", event => {
-  event.target.value = event.target.value.toUpperCase().replace(/[^RT0-9]/g, "").slice(0, 10);
+  const raw = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const digits = raw.replace(/\D/g, "").slice(0, 8);
+  event.target.value = (raw.startsWith("RT") ? "RT" : "RT") + digits;
 });
 
 $("joinForm").addEventListener("submit", event => {
@@ -172,8 +171,8 @@ $("joinForm").addEventListener("submit", event => {
 function connectToHost() {
   const code = $("code").value.trim();
   const password = $("password").value;
-  if (!/^\d{9}$/.test(code) || !password || password.length > 128) {
-    setStatus("Informe o código de acesso (RT + 8 números) e a senha definida pelo proprietário.");
+  if (!/^RT\d{8}$/i.test(code) || !password || password.length > 128) {
+    setStatus("Informe o código de acesso no formato RT + 8 números e a senha definida pelo proprietário.");
     return;
   }
   connectButton.disabled = true;
